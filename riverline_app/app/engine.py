@@ -129,7 +129,7 @@ def build_generation(inputs, demand_rows, rules, base_config=None, line=None):
 def prepare_annulment(snapshot, selected, options):
     c=copy.deepcopy(snapshot['config']);dep=copy.deepcopy(snapshot['departures'])
     name=snapshot['name'];cutoff=to_min(time_text(options['effective_time'],'Effective time'))
-    if not selected:raise ValueError('Select at least one trip to annul.')
+    if not selected and not int(float(options.get('remaining_vehicles') or 0)):raise ValueError('Select at least one trip to annul, or reduce the vehicles available.')
     selected=list(dict.fromkeys(selected));cancel={'N':set(),'S':set()}
     for key in selected:
         pieces=str(key).rsplit('|',2)

@@ -114,3 +114,5 @@ table.data tr.struck td.t{text-decoration:line-through}
 .sw{display:inline-block;width:22px;height:0;border-top:2px solid #999;vertical-align:middle;margin-right:6px}
 .sw.dash{border-top-style:dashed}
 td.better{color:var(--good);font-weight:600}td.worse{color:var(--bad);font-weight:600}
+
+[hidden]{display:none!important}

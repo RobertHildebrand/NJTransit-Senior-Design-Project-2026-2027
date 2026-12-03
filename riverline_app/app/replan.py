@@ -87,12 +87,14 @@ def solve_replan(src, selected, options, line, log=print):
             start = to_min(opts["fleet_from"])
             span = (start, to_min(opts["restore_time"]) if opts.get("restore_time") else hi)
         zones = _zones(cancel_times, cutoff, hi, span)
+        gone = {(k.rsplit("|", 2)[1], int(k.rsplit("|", 1)[1])) for k in annulled}
+        kept = {d: [t for t in seed[d] if (d, t) not in gone] for d in "NS"}     # solver start: the timetable without the annulled trips
         label = f"fleet {remaining} from {opts['fleet_from']}" if remaining else "repair around annulled trips"
         # Least disruption first: only trains near the problem may move. If that cannot work,
         # let every later train move up to 3 minutes as well.
         for nudge, how in ((0, "other trains keep their times"), (3, "other trains may move up to 3 min")):
             for phase in ((0,) if sum(b - a for a, b in zones) <= 240 else (0, 2)):
-                m = _solve(line, cfg, _candidates(seed, cutoff, zones, nudge, phase), limit, start=seed)
+                m = _solve(line, cfg, _candidates(seed, cutoff, zones, nudge, phase), limit, start=kept)
                 wait = "-" if m.solution.objective is None else round(m.solution.objective)
                 log(f"  {label}, {how}: {m.solution.status}, wait = {wait}")
                 best = _better(best, m)
@@ -178,3 +180,16 @@ def starting_point(repo, cfg, line, log=print):
         if m.solution.values is not None:
             return m.departures()
     return None
+
+
+def polish(line, cfg, dep, cutoff, limit=30):
+    """Improve a legal timetable with one MILP in which every departure after `cutoff` may move up to
+    3 minutes (and may be dropped). Returns the better of the two timetables."""
+    cand = {d: {t for t in dep[d] if t < cutoff} | {t + k for t in dep[d] if t >= cutoff for k in range(-3, 4) if t + k >= cutoff} for d in "NS"}
+    m = _solve(line, cfg, cand, limit, start=dep)
+    if m.solution.values is None:
+        return dep
+    from app.fastplan import Oracle
+    o = Oracle(line, cfg)
+    new = m.departures()
+    return new if o.cost(new) < o.cost(dep) - 1e-6 else dep

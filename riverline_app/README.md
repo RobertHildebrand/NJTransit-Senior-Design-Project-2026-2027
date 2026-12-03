@@ -40,7 +40,7 @@ sent over the internet.
 | Map | The line with trains moving through the day (play, pause, drag the time). Circles show riders waiting at each station, numbers in trains show riders on board, and a chart shows total riders waiting through the day. Tick "Side by side" to watch two schedules together. |
 | Schedule | Time–distance chart (where trains meet), vehicle plan, station timetable, stop board, departures and gaps, changes from the parent schedule, validation. |
 | Compare | The viewed schedule against the "Compare with" one: counts of unchanged, retimed, annulled, removed and added trains, every measure side by side, gaps through the day, a time–distance chart of the trains that differ, and the list of changes. Opens automatically after a replan. |
-| Annul & replan | Tick the trips to cancel, give a reason and an effective time, optionally reduce the fleet, and replan. The original schedule is kept. When you view a replan, its annulled trips are shown crossed out: untick one to restore it (or tick more) and replan again. |
+| Annul & replan | Tick the trips to cancel (or none, if only the fleet changes), give a reason and an effective time, optionally reduce the fleet, and replan. The original schedule is kept. When you view a replan, its annulled trips are shown crossed out: untick one to restore it (or tick more) and replan again. |
 | New schedule | Enter fleet, headways, hours, demand and rules, then generate. |
 | Data & history | Export to Excel or CSV, load a schedule from a file, delete schedules, see every request and its log. |
 
@@ -48,6 +48,40 @@ Times are 24-hour times in the service day (for example `14:30`), not the clock 
 
 Searches take from one minute (Quick) to ten minutes or more (Standard). You can keep using the
 dashboard while one runs, and cancel it. A failed or cancelled search changes nothing.
+
+## Library edition: one web page, nothing to install
+
+`library/RiverLINE_Library.html` is the dashboard with ready-made answers inside it. Open it by
+double-clicking; it also works from an email attachment or any web server. Nothing is solved on
+the computer that opens it.
+
+The example holds 112 replans of the 8-vehicle timetable: each of its 98 trips annulled on its
+own, and "7 vehicles from hour H" for two hours or to the end of the day (H = 6, 8, ... 18). The
+**Disruptions** tab lists them; picking one opens the comparison with the original plan, and the
+Map, Schedule and Overview tabs then show that replan. It cannot answer a disruption that is not
+in the library.
+
+To rebuild or enlarge it:
+
+```
+python tools/build_library.py --jobs 8                    # add --backend gurobi if licensed
+python tools/build_static.py --library library.json --out library/RiverLINE_Library.html
+```
+
+The example took 7.5 minutes on two cores with the free solver. Every case is checked against the
+full model before it is stored. The end-of-day fleet cases are the weakest: on the free solver they
+come from splicing in the stored 7-vehicle timetable (see Benchmarks), and "7 vehicles from 06:00"
+runs 76 trips where the 7-vehicle timetable itself runs 84. Rebuild those with Gurobi.
+
+## Benchmarks and experiments
+
+`tools/bench_replan.py` runs a fixed set of disruptions through several methods and checks every
+answer. Results on the free solver are in `benchmarks/bench_highs_2core.md`; run
+`run_gurobi_benchmark.command` (Mac) for Gurobi. In short: the repair MILP solves one or two
+annulments to optimality in seconds; a solver-free local search (`app/fastplan.py`) mostly fails on
+annulments; splicing stored timetables works for fleet cuts but is usually worse than the MILP;
+stronger meet cliques did not help; a CP-SAT model (`app/cpsat.py`) works but is not yet faster.
+None of the experimental code is used by the app's Annul & replan button.
 
 ## What changed from the Excel version
 
@@ -105,6 +139,10 @@ ended on the 30-minute fallback pattern.
 main.py                 start here: server, browser, control window, optimizer child process
 app/engine.py           the team's application core (three marked changes)
 app/replan.py           repair search for annulments; starting point for new schedules
+app/fastplan.py         experimental: solver-free checker, local search, timetable splicing
+app/cpsat.py            experimental: replanning as a constraint program (needs `pip install ortools`)
+tools/                  bench_replan.py, build_library.py, build_static.py
+library/                example library and the one-page library edition
 app/exporter.py         dashboard views, Excel/CSV export, schedule and demand import
 app/server.py           local web server and request runner
 app/workspace.py        data folder and first-run setup

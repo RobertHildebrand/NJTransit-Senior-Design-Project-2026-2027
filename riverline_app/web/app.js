@@ -10,6 +10,7 @@ const NB = "#257de0", SB = "#f47230";
 const S = { state: null, view: null, name: null, compare: null, sched: "string", cache: new Map(), anMode: "further", anBase: null, cmpDir: "NB", picked: new Set(), demand: [], rules: [], watch: null, jobStart: 0, ttDir: "NB", boardStation: null, boardDir: "" };
 
 async function api(path, body) {
+  if (window.RL_LIBRARY) return libraryApi(path, body);        // library edition: answers are built in, no server
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-RiverLINE": "1" }, body: JSON.stringify(body) };
   const r = await fetch(path, opt);
   const data = await r.json().catch(() => ({ error: "Unexpected reply from the program." }));
@@ -285,7 +286,7 @@ $("anTime").addEventListener("input", annulCutoff); $("anTime").addEventListener
 $("anClear").onclick = () => { S.picked.clear(); renderAnnul(); };
 $("btnAnnul").onclick = async () => {
   try {
-    if (!S.picked.size) throw new Error(S.anMode === "revise" ? `Nothing is annulled any more, so there is nothing to replan. View ${S.anBase.name} instead: it is the plan with every trip running.` : "Tick at least one trip to annul in the list on the right.");
+    if (!S.picked.size && !Number($("anFleet").value || 0)) throw new Error(S.anMode === "revise" ? `Nothing is annulled any more, so there is nothing to replan. View ${S.anBase.name} instead: it is the plan with every trip running.` : "Tick at least one trip to annul in the list on the right, or enter how many vehicles are still available.");
     const name = $("anName").value.trim();
     const r = await api("/api/annul", { name, base: S.anBase.name, selected: [...S.picked], options: { reason: $("anReason").value, effective_time: $("anTime").value, remaining_vehicles: Number($("anFleet").value || 0), restore_time: $("anRestore").value || "", maximum_gap: Number($("anGap").value || 0), blackout_minutes: Number($("anBlackout").value || 1), effort: $("anEffort").value } });
     startWatching(r.job, "Replanning: " + name);
@@ -379,6 +380,7 @@ function showTab(name) {
   if (name !== "map" && MAP.playing) mapPlay(false);
   if (name === "map") renderMap(true);
   if (name === "compare") renderCompare();
+  if (name === "library") renderLibrary();
   window.scrollTo(0, 0);
 }
 document.querySelector(".tabs").addEventListener("click", (e) => e.target.dataset.tab && showTab(e.target.dataset.tab));
@@ -401,7 +403,7 @@ async function tick() {
   setTimeout(tick, S.state && S.state.running ? 1500 : 5000);
 }
 (async () => {
-  initViews();
+  initViews(); initLibrary();
   try { await refreshState(); await loadScenario(S.name); } catch (e) { fail(e); }
   setTimeout(tick, 1500);
 })();

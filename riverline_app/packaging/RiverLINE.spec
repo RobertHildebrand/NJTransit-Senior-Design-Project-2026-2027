@@ -10,9 +10,9 @@ a = Analysis(
     [str(root / "main.py")],
     pathex=[str(root)],
     datas=[(str(root / "web"), "web"), (str(root / "resources"), "resources")],
-    hiddenimports=["app.engine", "app.exporter", "app.replan", "app.server", "app.workspace",
+    hiddenimports=["app.engine", "app.exporter", "app.replan", "app.fastplan", "app.server", "app.workspace",
                    "riverline.constraints", "riverline.objectives"],
-    excludes=["matplotlib", "pandas", "IPython", "pytest", "PyQt5", "PySide6", "gurobipy"],
+    excludes=["ortools", "matplotlib", "pandas", "IPython", "pytest", "PyQt5", "PySide6", "gurobipy"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
@@ -22,5 +22,5 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="RiverLINE",
 coll = COLLECT(exe, a.binaries, a.datas, name="RiverLINE", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="RiverLINE.app", icon=None, bundle_identifier="edu.vt.ise.riverline",
-                 info_plist={"CFBundleDisplayName": "River LINE Scheduler", "CFBundleShortVersionString": "1.1.0",
+                 info_plist={"CFBundleDisplayName": "River LINE Scheduler", "CFBundleShortVersionString": "1.2.0",
                              "NSHighResolutionCapable": True})

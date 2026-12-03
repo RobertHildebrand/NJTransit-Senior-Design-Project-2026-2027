@@ -156,6 +156,10 @@ class MILP:
                 g.Params.MIPGap = mip_gap
                 if threads:
                     g.Params.Threads = threads
+                for key, val in (getattr(self, "gurobi_params", None) or {}).items():   # optional tuning (benchmarks)
+                    g.setParam(key, val)
+                for var, pr in (getattr(self, "branch_priority", None) or {}).items():
+                    x[var].BranchPriority = pr
                 g.optimize()
                 sec = time.time() - t0
                 st_map = {GRB.OPTIMAL: "optimal", GRB.TIME_LIMIT: "time limit (best found)",

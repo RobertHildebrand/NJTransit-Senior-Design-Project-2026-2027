@@ -24,6 +24,7 @@
   <button data-tab="map">Map</button>
   <button data-tab="schedule">Schedule</button>
   <button data-tab="compare">Compare</button>
+  <button data-tab="library" hidden>Disruptions</button>
   <button data-tab="replan">Annul &amp; replan</button>
   <button data-tab="new">New schedule</button>
   <button data-tab="data">Data &amp; history</button>
@@ -107,6 +108,22 @@
       <button data-view="validation">Validation</button>
     </div>
     <div id="schedBody" class="card"></div>
+  </section>
+
+  <!-- ============ LIBRARY (only in the library edition) ============ -->
+  <section id="tab-library" class="tab">
+    <div class="note" id="libNote"></div>
+    <div class="grid2">
+      <div class="card">
+        <h2>A trip is annulled <span class="unit">pick the trip; the replan was worked out in advance</span></h2>
+        <div class="toolbar" style="margin-top:0"><label>Direction <select id="libDir"><option value="">Both</option><option>NB</option><option>SB</option></select></label></div>
+        <div class="scroll tall"><table id="libTrips" class="data"></table></div>
+      </div>
+      <div class="card">
+        <h2>Fewer vehicles <span class="unit">from a given hour</span></h2>
+        <div class="scroll tall"><table id="libFleet" class="data"></table></div>
+      </div>
+    </div>
   </section>
 
   <!-- ============ REPLAN ============ -->
@@ -232,6 +249,7 @@
 <div id="tip" class="tip" hidden></div>
 <footer class="foot">Planning and review tool. Single cars, full-line trips and fixed running times only; it does not model crews, yard moves or live delays. <span id="ver"></span></footer>
 <script src="views.js"></script>
+<script src="library_mode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

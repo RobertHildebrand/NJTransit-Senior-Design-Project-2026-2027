@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "River LINE Scheduler"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def bundle_dir() -> Path:

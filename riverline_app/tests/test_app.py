@@ -133,6 +133,44 @@ class AppTests(unittest.TestCase):
         v = json.loads(self.call("/api/scenario?name=midday_repair")[1])
         self.assertEqual(v["request"]["effective_time"], "08:00"); self.assertEqual(v["annulled_trips"], [{"key": f"optimized_8_LRV|N|{victim}", "dir": "NB", "dep": victim}])
 
+    def test_09_fast_checker_agrees_with_model(self):
+        """The solver-free checker (app/fastplan.py) must price and judge timetables like the real model."""
+        from app.fastplan import Oracle
+        repo = engine.Repository(self.home)
+        try:
+            good, bad = repo.get("optimized_8_LRV"), repo.get("NJT Gaps")
+        finally:
+            repo.close()
+        line = Line(self.home / "data/line.json")
+        o = Oracle(line, good["config"])
+        self.assertEqual(o.violation(good["departures"]), 0)
+        self.assertAlmostEqual(o.cost(good["departures"]) / 84015, 1, places=3)
+        self.assertGreater(Oracle(line, bad["config"]).violation(bad["departures"]), 0)
+        moved = {"N": sorted(set(good["departures"]["N"]) - {good["departures"]["N"][20]} | {good["departures"]["N"][20] + 4}), "S": good["departures"]["S"]}
+        self.assertEqual(o.violation(moved) == 0, not engine.validate_departures(line, good["config"], moved))
+
+    def test_10_fleet_cut_without_annulling_a_trip(self):
+        repo = engine.Repository(self.home)
+        try:
+            src = repo.get("optimized_8_LRV")
+        finally:
+            repo.close()
+        cfg, dep, cutoff, sel = engine.prepare_annulment(src, [], {"reason": "one car short", "effective_time": "14:00", "remaining_vehicles": 7, "restore_time": "16:00", "fleet_from": "14:20"})
+        self.assertEqual(sel, []); self.assertEqual(cfg["constraints"]["fleet"]["availability"], [{"from": "14:20", "vehicles": 7}, {"from": "16:00", "vehicles": 8}])
+        with self.assertRaises(ValueError):
+            engine.prepare_annulment(src, [], {"reason": "x", "effective_time": "14:00"})
+
+    def test_11_library_page_is_self_contained(self):
+        import subprocess
+        tmp = Path(self.temp.name)
+        r = subprocess.run([sys.executable, str(ROOT / "tools/build_library.py"), "--small", "--kinds", "annul", "--jobs", "1", "--out", str(tmp / "lib.json")], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("4/4 cases solved", r.stdout)
+        r = subprocess.run([sys.executable, str(ROOT / "tools/build_static.py"), "--library", str(tmp / "lib.json"), "--out", str(tmp / "lib.html")], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        html = (tmp / "lib.html").read_text(encoding="utf-8")
+        self.assertIn("window.RL_LIBRARY=", html); self.assertNotIn('<script src=', html); self.assertNotIn('<link rel="stylesheet"', html)
+        self.assertEqual(html.count('"kind":"annul"'), 4)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
