@@ -22,5 +22,5 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="RiverLINE",
 coll = COLLECT(exe, a.binaries, a.datas, name="RiverLINE", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="RiverLINE.app", icon=None, bundle_identifier="edu.vt.ise.riverline",
-                 info_plist={"CFBundleDisplayName": "River LINE Scheduler", "CFBundleShortVersionString": "1.0.0",
+                 info_plist={"CFBundleDisplayName": "River LINE Scheduler", "CFBundleShortVersionString": "1.1.0",
                              "NSHighResolutionCapable": True})

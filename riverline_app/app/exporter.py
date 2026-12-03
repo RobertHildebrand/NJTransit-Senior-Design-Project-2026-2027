@@ -10,7 +10,7 @@ from datetime import time as dtime
 
 import yaml
 
-from app import engine
+from app import engine, workspace
 from riverline.line import Line, hhmm, to_min
 from riverline.model import TimetableModel
 from riverline.report import evaluate
@@ -51,6 +51,9 @@ def scenario_view(repo, name: str) -> dict:
                                            "min_trips_in_period", "directional_trip_cap") if k in con},
         },
         "stations": [{"name": n, "mp": line.mp[n]} for n in line.stations],
+        "geo": _geo(repo.root),
+        "annulled_trips": [{"key": k, "dir": DIR[k.rsplit("|", 2)[1]], "dep": int(k.rsplit("|", 1)[1])} for k in s["annulled"]],
+        "request": s.get("request") or {},
         "passing": line.passing,
         "run_time": line.run_time,
         "trips": trips,
@@ -58,6 +61,17 @@ def scenario_view(repo, name: str) -> dict:
         "changes": [{"dir": c[0], "old": _minute(c[1]), "new": _minute(c[2]), "shift": c[3], "status": c[4]}
                     for c in v["changes"]],
     }
+
+
+def _geo(root):
+    """Station positions, line shape and weekday boardings for the map (None if the file is missing)."""
+    path = root / "data" / "stations_geo.json"
+    if not path.exists():
+        path = workspace.bundle_dir() / "resources" / "data" / "stations_geo.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
 
 
 def summary_rows(repo) -> list[dict]:

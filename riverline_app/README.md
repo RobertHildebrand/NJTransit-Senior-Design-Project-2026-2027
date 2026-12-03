@@ -37,8 +37,10 @@ sent over the internet.
 | Tab | What it is for |
 |---|---|
 | Overview | Pick a schedule to view and one to compare with. Six headline measures, headway by period, the inputs behind the schedule, and a table of every saved schedule. |
+| Map | The line with trains moving through the day (play, pause, drag the time). Circles show riders waiting at each station, numbers in trains show riders on board, and a chart shows total riders waiting through the day. Tick "Side by side" to watch two schedules together. |
 | Schedule | Time–distance chart (where trains meet), vehicle plan, station timetable, stop board, departures and gaps, changes from the parent schedule, validation. |
-| Annul & replan | Tick the trips to cancel, give a reason and an effective time, optionally reduce the fleet, and replan. The original schedule is kept. |
+| Compare | The viewed schedule against the "Compare with" one: counts of unchanged, retimed, annulled, removed and added trains, every measure side by side, gaps through the day, a time–distance chart of the trains that differ, and the list of changes. Opens automatically after a replan. |
+| Annul & replan | Tick the trips to cancel, give a reason and an effective time, optionally reduce the fleet, and replan. The original schedule is kept. When you view a replan, its annulled trips are shown crossed out: untick one to restore it (or tick more) and replan again. |
 | New schedule | Enter fleet, headways, hours, demand and rules, then generate. |
 | Data & history | Export to Excel or CSV, load a schedule from a file, delete schedules, see every request and its log. |
 
@@ -58,8 +60,8 @@ were made to the application layer (`app/`), all marked with comments in the cod
    annulling one trip of the 8-vehicle schedule with an 08:00 effective time found no schedule,
    and with a 05:30 effective time it fell back to a plain 30-minute pattern (62 trips, down
    from 98). The repair search kept 96 trips in the 08:00 case. It keeps
-   departures before the effective time, lets later ones move a few minutes, and opens every
-   minute around the annulled trips and the reduced-fleet period. The original search is still
+   departures before the effective time, opens every minute within an hour of the annulled
+   trips and in the reduced-fleet period, and holds other trains at their times if it can. The original search is still
    the fallback, and Standard effort still runs the original rolling-window improvement.
 2. **A fleet reduction starts when it can.** The model can withdraw a vehicle only while it is
    standing at a terminal, and the headway policy must still hold. If the reduction is not
@@ -74,6 +76,14 @@ any new rules), in addition to the original starting points. Without that, a Qui
 ended on the 30-minute fallback pattern.
 
 ## Limits to know about
+
+- **Riders on the map are illustrative.** The model only has riders per hour by direction. The map
+  splits that between stations by 2024 average weekday boardings (Wikipedia, citing NJ TRANSIT;
+  no figure for Pennsauken TC) and assumes destinations in proportion to boardings at the stations
+  ahead. It is a picture of the schedule's effect, not a ridership forecast.
+- **A replan changes as little as it can, but is not guaranteed minimal.** It first holds every
+  train outside an hour of the disruption at its time; only if that fails may later trains move
+  up to 3 minutes. Standard effort then improves waiting time and can retime more trains.
 
 - **Demand is a placeholder.** The supplied rider rates are an invented peak shape, not NJ TRANSIT
   ridership. Mean wait is a model estimate until real rates are entered.
@@ -99,8 +109,8 @@ app/exporter.py         dashboard views, Excel/CSV export, schedule and demand i
 app/server.py           local web server and request runner
 app/workspace.py        data folder and first-run setup
 riverline/              the team's timetable model (unchanged)
-resources/              base config, line data, the eight supplied schedules
-web/                    the dashboard (plain HTML, CSS and JavaScript, no libraries)
+resources/              base config, line data, station positions and boardings, the eight supplied schedules
+web/                    the dashboard (plain HTML, CSS and JavaScript, no libraries); views.js has the map and comparison
 tests/                  test_engine.py (the team's tests, minus the Excel ones), test_app.py
 packaging/              build recipe, build scripts, packaged-program smoke test
 ```

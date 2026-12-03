@@ -6,6 +6,7 @@ Everything the user creates lives in one ordinary folder, the "data folder":
     <home>/RiverLINE_Data/
         config.yaml          base inputs for new schedules (editable)
         data/line.json       stations, passing track, running times (editable)
+        data/stations_geo.json   station positions, line shape, weekday boardings (map)
         state/workspace.sqlite   every saved scenario and the request history
         state/job_<id>.log   optimizer log for each request
         exports/<scenario>/  CSV exports
@@ -21,7 +22,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "River LINE Scheduler"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def bundle_dir() -> Path:
@@ -42,7 +43,7 @@ def prepare(home: Path) -> Path:
     res = bundle_dir() / "resources"
     for sub in ("state", "exports", "data"):
         (home / sub).mkdir(parents=True, exist_ok=True)
-    for rel in ("config.yaml", "data/line.json", "data/timetable_2013.json"):
+    for rel in ("config.yaml", "data/line.json", "data/timetable_2013.json", "data/stations_geo.json"):
         if not (home / rel).exists():
             shutil.copyfile(res / rel, home / rel)
 

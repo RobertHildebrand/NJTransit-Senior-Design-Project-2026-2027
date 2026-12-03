@@ -7,7 +7,7 @@ const toMin = (t) => { const k = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim()); r
 const stamp = (prefix) => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${prefix}_${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 const NB = "#257de0", SB = "#f47230";
 
-const S = { state: null, view: null, name: null, compare: null, sched: "string", picked: new Set(), demand: [], rules: [], watch: null, jobStart: 0, ttDir: "NB", boardStation: null, boardDir: "" };
+const S = { state: null, view: null, name: null, compare: null, sched: "string", cache: new Map(), anMode: "further", anBase: null, cmpDir: "NB", picked: new Set(), demand: [], rules: [], watch: null, jobStart: 0, ttDir: "NB", boardStation: null, boardDir: "" };
 
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-RiverLINE": "1" }, body: JSON.stringify(body) };
@@ -39,6 +39,7 @@ async function refreshState() {
   const names = st.scenarios.map((s) => s.name);
   if (!S.name || !names.includes(S.name)) S.name = names.includes("optimized_8_LRV") ? "optimized_8_LRV" : names[0];
   if (!S.compare || !names.includes(S.compare)) S.compare = names.includes("NJT Gaps") && S.name !== "NJT Gaps" ? "NJT Gaps" : names.find((n) => n !== S.name) || S.name;
+  if (S.namesKey !== names.join("\n")) { S.cache.clear(); S.namesKey = names.join("\n"); }
   fillSelect($("selScenario"), names, S.name); fillSelect($("selCompare"), names, S.compare);
   $("homePath").textContent = st.home; $("ver").textContent = "Version " + st.version;
   if (first) { S.demand = st.defaults.demand.map((r) => r.slice()); fillNewForm(st.defaults.inputs); renderDemand(); renderRules(); }
@@ -50,15 +51,18 @@ function fillSelect(sel, names, value) {
   if (sel.dataset.names !== want) { sel.innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join(""); sel.dataset.names = want; }
   sel.value = value;
 }
+async function getView(name) {
+  if (!S.cache.has(name)) S.cache.set(name, await api("/api/scenario?name=" + encodeURIComponent(name)));
+  return S.cache.get(name);
+}
 async function loadScenario(name) {
   S.name = name; $("selScenario").value = name;
-  S.view = await api("/api/scenario?name=" + encodeURIComponent(name));
-  S.picked.clear();
-  $("anName").value = stamp("replan"); $("replanBase").textContent = name;
-  $("anTime").value = hhmm(Math.max(toMin(S.view.inputs.service.window_start), S.view.frozen_before || 0));
+  S.view = await getView(name);
+  const hasParent = S.view.parent && S.state.scenarios.some((x) => x.name === S.view.parent);
+  await setAnnulMode(hasParent ? "revise" : "further");
   renderAll();
 }
-function renderAll() { renderOverview(); renderSchedule(); renderAnnul(); renderScenarioTables(); renderExport(); }
+function renderAll() { renderOverview(); renderSchedule(); renderAnnul(); renderScenarioTables(); renderExport(); renderMap(true); renderCompare(); }
 const row = (name) => S.state.scenarios.find((s) => s.name === name);
 
 /* ---------------- overview ---------------- */
@@ -148,12 +152,17 @@ function stringChart(v, body) {
     const yy = y(s.mp); g += `<line x1="${L - 4}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#f0f2f5"/>`;
     if (lastY - yy >= 13) { g += `<text class="lab" x="${L - 8}" y="${yy + 4}" text-anchor="end">${esc(s.name)}</text>`; lastY = yy; }
   });
+  v.annulled_trips.forEach((t) => {            // annulled trips stay visible, dashed, at their old times
+    const like = v.trips.find((k) => k.dir === t.dir); if (!like) return;
+    const pts = like.stops.map(([si, m]) => `${x(m - like.dep + t.dep).toFixed(1)},${y(v.stations[si].mp).toFixed(1)}`).join(" ");
+    g += `<polyline class="trip" points="${pts}" stroke="#b3261e" stroke-dasharray="6 4" data-tip="${esc(`${t.dir} ${hhmm(t.dep)} · annulled`)}"/>`;
+  });
   v.trips.forEach((t) => {
     const pts = t.stops.map(([si, m]) => `${x(m).toFixed(1)},${y(v.stations[si].mp).toFixed(1)}`).join(" ");
     g += `<polyline class="trip" points="${pts}" stroke="${t.dir === "NB" ? NB : SB}" data-tip="${esc(tripTip(t))}"/>`;
   });
   body.innerHTML = `<h2>Time–distance chart <span class="unit">${esc(v.name)} · each line is one train; lines may only cross inside a shaded band</span></h2>
-    <div class="legend"><span><i style="background:${NB}"></i>Northbound (WEC → Trenton)</span><span><i style="background:${SB}"></i>Southbound (Trenton → WEC)</span><span><i class="band"></i>Double track or siding</span></div>
+    <div class="legend"><span><i style="background:${NB}"></i>Northbound (WEC → Trenton)</span><span><i style="background:${SB}"></i>Southbound (Trenton → WEC)</span><span><i class="band"></i>Double track or siding</span>${v.annulled_trips.length ? `<span><i class="sw dash" style="border-top-color:#b3261e;background:none;width:22px;height:0;border-radius:0"></i>Annulled</span>` : ""}</div>
     <div class="chartscroll"><svg width="${W}" height="${H}" role="img" aria-label="Time-distance chart of all trains">${g}</svg></div>
     <p class="muted small">Hover a line for the train, vehicle and times. Scroll sideways for the rest of the day. The same data is in the Timetable view.</p>`;
 }
@@ -209,26 +218,76 @@ function validationView(v, body) {
     : `<p><span class="pill ok">Passed</span> No exceptions: service window, headways, single-track meets, fleet and rules all check out.</p>`);
 }
 
-/* ---------------- annul & replan ---------------- */
+/* ---------------- annul & replan ----------------
+   Two ways to work:
+   "further": annul trips of the schedule being viewed (a new disruption).
+   "revise":  the schedule being viewed is itself a replan. Show the plan it came from with the
+              annulled trips crossed out; tick more, or untick one to restore it, and replan
+              again from that original plan. */
+async function setAnnulMode(mode) {
+  const v = S.view; S.anMode = mode; S.picked.clear();
+  $("anName").value = stamp("replan");
+  if (mode === "revise") {
+    S.anBase = await getView(v.parent);
+    v.annulled_trips.forEach((t) => { const k = S.anBase.trips.find((x) => x.dir === t.dir && x.dep === t.dep); if (k) S.picked.add(k.key); });
+    const q = v.request || {};
+    $("anReason").value = q.reason || v.reason || "";
+    $("anTime").value = q.effective_time ? hhmm(toMin(q.effective_time)) : hhmm(v.frozen_before || toMin(v.inputs.service.window_start));
+    $("anFleet").value = q.remaining_vehicles || 0; $("anRestore").value = q.restore_time ? hhmm(toMin(q.restore_time)) : "";
+    $("anGap").value = q.maximum_gap || 0; $("anBlackout").value = q.blackout_minutes || 1; $("anEffort").value = q.effort === "standard" ? "standard" : "quick";
+  } else {
+    S.anBase = v;
+    $("anReason").value = ""; $("anFleet").value = 0; $("anRestore").value = ""; $("anGap").value = 0; $("anBlackout").value = 1;
+    $("anTime").value = hhmm(Math.max(toMin(v.inputs.service.window_start), v.frozen_before || 0));
+  }
+  S.anOriginal = new Set(S.picked);
+}
 function renderAnnul() {
-  const v = S.view; if (!v) return;
-  const cut = toMin($("anTime").value || "00:00"), dir = $("anDir").value;
-  [...S.picked].forEach((k) => { const t = v.trips.find((x) => x.key === k); if (!t || t.dep < cut) S.picked.delete(k); });
-  $("tblAnnul").innerHTML = `<tr><th>Annul</th><th>Direction</th><th>Depart</th><th>Arrive</th><th>Train</th><th>LRV</th></tr>` + v.trips.filter((t) => !dir || t.dir === dir).map((t) => {
-    const off = t.dep < cut;
-    return `<tr class="${off ? "off" : ""}"><td><input type="checkbox" data-key="${esc(t.key)}" ${S.picked.has(t.key) ? "checked" : ""} ${off ? "disabled title='Already departed before the effective time'" : ""} aria-label="Annul ${t.dir} ${hhmm(t.dep)}"></td><td><span class="dot ${t.dir}"></span>${t.dir}</td><td>${hhmm(t.dep)}</td><td>${hhmm(t.arr)}</td><td>${esc(t.train)}</td><td>${t.car}</td></tr>`;
+  const v = S.view, base = S.anBase; if (!v || !base) return;
+  const cut = toMin($("anTime").value || "00:00"), dir = $("anDir").value, revise = S.anMode === "revise";
+  const canRevise = v.parent && S.state.scenarios.some((x) => x.name === v.parent);
+  $("anMode").innerHTML = (revise
+    ? `Revising the annulment of <strong>${esc(base.name)}</strong>. Crossed-out trips are annulled in <strong>${esc(v.name)}</strong>. Untick one to restore it, or tick more, then replan. The search starts again from ${esc(base.name)}.`
+    : `Annulling trips of <strong>${esc(base.name)}</strong>. Tick the trips to cancel. Trips before the effective time stay exactly as they are.`)
+    + (canRevise ? `<div class="seg"><button data-mode="revise" class="${revise ? "on" : ""}">Revise this annulment</button><button data-mode="further" class="${revise ? "" : "on"}">Annul further trips of ${esc(v.name)}</button></div>` : "");
+  [...S.picked].forEach((k) => { const t = base.trips.find((x) => x.key === k); if (!t || t.dep < cut) S.picked.delete(k); });
+  $("tblAnnul").innerHTML = `<tr><th>Annul</th><th>Direction</th><th>Depart</th><th>Arrive</th><th>Train</th><th>LRV</th><th></th></tr>` + base.trips.filter((t) => !dir || t.dir === dir).map((t) => {
+    const off = t.dep < cut, on = S.picked.has(t.key);
+    return `<tr class="${off ? "off" : ""} ${on ? "struck" : ""}"><td><input type="checkbox" data-key="${esc(t.key)}" ${on ? "checked" : ""} ${off ? "disabled title='Already departed before the effective time'" : ""} aria-label="Annul ${t.dir} ${hhmm(t.dep)}"></td><td><span class="dot ${t.dir}"></span>${t.dir}</td><td class="t">${hhmm(t.dep)}</td><td class="t">${hhmm(t.arr)}</td><td class="t">${esc(t.train)}</td><td>${t.car}</td><td class="st">${annulLabel(t.key)}</td></tr>`;
   }).join("");
   annulCount();
 }
-function annulCount() { $("anCount").textContent = S.picked.size ? `  ${S.picked.size} trip${S.picked.size > 1 ? "s" : ""} selected` : "  No trips selected"; }
-$("tblAnnul").addEventListener("change", (e) => { const k = e.target.dataset.key; if (!k) return; e.target.checked ? S.picked.add(k) : S.picked.delete(k); annulCount(); });
-$("anTime").addEventListener("change", renderAnnul); $("anDir").addEventListener("change", renderAnnul);
+function annulLabel(key) {
+  const on = S.picked.has(key), was = S.anOriginal.has(key);
+  if (on) return was ? `<span class="pill bad">Annulled</span>` : `<span class="pill bad">To annul</span>`;
+  return was ? `<span class="pill ok">To restore</span>` : "";
+}
+function annulCount() {
+  const add = [...S.picked].filter((k) => !S.anOriginal.has(k)).length, restore = [...S.anOriginal].filter((k) => !S.picked.has(k)).length;
+  $("anCount").textContent = S.anMode === "revise" ? `  ${S.picked.size} annulled` + (add || restore ? ` (${add} added, ${restore} restored)` : " (no changes yet)") : S.picked.size ? `  ${S.picked.size} trip${S.picked.size > 1 ? "s" : ""} selected` : "  No trips selected";
+}
+$("tblAnnul").addEventListener("change", (e) => {
+  const k = e.target.dataset.key; if (!k) return; e.target.checked ? S.picked.add(k) : S.picked.delete(k);
+  const tr = e.target.closest("tr"); tr.classList.toggle("struck", e.target.checked); tr.querySelector(".st").innerHTML = annulLabel(k); annulCount();
+});
+$("anMode").addEventListener("click", async (e) => { const m = e.target.dataset.mode; if (m && m !== S.anMode) { try { await setAnnulMode(m); renderAnnul(); } catch (err) { fail(err); } } });
+function annulCutoff() {
+  // Update rows in place. Rebuilding the table here would swallow the user's next click on a checkbox.
+  const cut = toMin($("anTime").value || "00:00");
+  $("tblAnnul").querySelectorAll("input[data-key]").forEach((box) => {
+    const t = S.anBase.trips.find((x) => x.key === box.dataset.key), off = !t || t.dep < cut, tr = box.closest("tr");
+    if (off && S.picked.has(box.dataset.key)) { S.picked.delete(box.dataset.key); box.checked = false; tr.classList.remove("struck"); tr.querySelector(".st").innerHTML = annulLabel(box.dataset.key); }
+    box.disabled = off; box.title = off ? "Already departed before the effective time" : ""; tr.classList.toggle("off", off);
+  });
+  annulCount();
+}
+$("anTime").addEventListener("input", annulCutoff); $("anTime").addEventListener("change", annulCutoff); $("anDir").addEventListener("change", renderAnnul);
 $("anClear").onclick = () => { S.picked.clear(); renderAnnul(); };
 $("btnAnnul").onclick = async () => {
   try {
-    if (!S.picked.size) throw new Error("Tick at least one trip to annul in the list on the right.");
+    if (!S.picked.size) throw new Error(S.anMode === "revise" ? `Nothing is annulled any more, so there is nothing to replan. View ${S.anBase.name} instead: it is the plan with every trip running.` : "Tick at least one trip to annul in the list on the right.");
     const name = $("anName").value.trim();
-    const r = await api("/api/annul", { name, base: S.name, selected: [...S.picked], options: { reason: $("anReason").value, effective_time: $("anTime").value, remaining_vehicles: Number($("anFleet").value || 0), restore_time: $("anRestore").value || "", maximum_gap: Number($("anGap").value || 0), blackout_minutes: Number($("anBlackout").value || 1), effort: $("anEffort").value } });
+    const r = await api("/api/annul", { name, base: S.anBase.name, selected: [...S.picked], options: { reason: $("anReason").value, effective_time: $("anTime").value, remaining_vehicles: Number($("anFleet").value || 0), restore_time: $("anRestore").value || "", maximum_gap: Number($("anGap").value || 0), blackout_minutes: Number($("anBlackout").value || 1), effort: $("anEffort").value } });
     startWatching(r.job, "Replanning: " + name);
   } catch (e) { fail(e); }
 };
@@ -272,7 +331,14 @@ function renderJob() {
     const log = $("jobLog"); log.textContent = st.log || "Starting the optimizer…"; log.scrollTop = log.scrollHeight;
   } else if (S.watch) {
     const j = st.jobs.find((x) => x.id === S.watch); S.watch = null;
-    if (j && j.status === "Succeeded") { toast(`Done. New schedule saved and loaded: ${j.result}`); S.compare = S.name; loadScenario(j.result).then(() => { $("selCompare").value = S.compare; renderOverview(); showTab("overview"); }).catch(fail); $("nwName").value = stamp("plan"); }
+    if (j && j.status === "Succeeded") {
+      toast(`Done. New schedule saved and loaded: ${j.result}`); $("nwName").value = stamp("plan");
+      const before = S.name;
+      loadScenario(j.result).then(() => {
+        S.compare = S.view.parent || before; $("selCompare").value = S.compare; renderOverview();
+        showTab(S.view.parent ? "compare" : "overview");
+      }).catch(fail);
+    }
     else if (j && j.status === "Cancelled") toast("Search cancelled. Existing scenarios are unchanged.");
     else if (j) toast(`${j.action} did not produce a schedule.\n${j.message}\n\nNothing was changed. Try Standard effort, or relax the fleet, gap or rule that conflicts.`, true);
   }
@@ -310,11 +376,15 @@ $("tblManage").addEventListener("click", async (e) => {
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + name));
+  if (name !== "map" && MAP.playing) mapPlay(false);
+  if (name === "map") renderMap(true);
+  if (name === "compare") renderCompare();
+  window.scrollTo(0, 0);
 }
 document.querySelector(".tabs").addEventListener("click", (e) => e.target.dataset.tab && showTab(e.target.dataset.tab));
 $("schedTabs").addEventListener("click", (e) => { if (e.target.dataset.view) { S.sched = e.target.dataset.view; renderSchedule(); } });
 $("selScenario").onchange = (e) => loadScenario(e.target.value).catch(fail);
-$("selCompare").onchange = (e) => { S.compare = e.target.value; renderOverview(); };
+$("selCompare").onchange = (e) => { S.compare = e.target.value; renderOverview(); renderMap(true); renderCompare(); };
 $("tblScenarios").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-name]"); if (tr) loadScenario(tr.dataset.name).catch(fail); });
 $("btnQuit").onclick = async () => {
   if (!confirm("Stop River LINE Scheduler? Saved schedules are kept." + (S.state && S.state.running ? "\n\nA search is running and will be cancelled." : ""))) return;
@@ -331,6 +401,7 @@ async function tick() {
   setTimeout(tick, S.state && S.state.running ? 1500 : 5000);
 }
 (async () => {
+  initViews();
   try { await refreshState(); await loadScenario(S.name); } catch (e) { fail(e); }
   setTimeout(tick, 1500);
 })();

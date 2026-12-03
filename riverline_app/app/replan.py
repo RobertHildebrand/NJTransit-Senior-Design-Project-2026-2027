@@ -8,11 +8,13 @@ A dispatcher would not rebuild the day; they would keep the published
 timetable and re-time the trains around the problem. This module does that:
 
   1. Keep every departure before the effective time exactly as it is.
-  2. Let every later departure move a few minutes.
-  3. Open up every minute in a "hot zone" around each annulled trip, and around
-     the period with fewer vehicles.
+  2. Open up every minute in a "hot zone": an hour either side of each annulled
+     trip, and the period with fewer vehicles.
+  3. First try with every other departure held at its time, so as little as
+     possible changes. If that has no answer, let later departures move up to
+     3 minutes as well.
   4. Solve that one model. Optionally improve it with the original
-     rolling-window passes (Standard effort).
+     rolling-window passes (Standard effort; this can retime more trains).
 
 If the fleet is reduced, the reduction can only start when a vehicle is standing
 at a terminal and the headway policy can still be met, so later start times are
@@ -86,11 +88,16 @@ def solve_replan(src, selected, options, line, log=print):
             span = (start, to_min(opts["restore_time"]) if opts.get("restore_time") else hi)
         zones = _zones(cancel_times, cutoff, hi, span)
         label = f"fleet {remaining} from {opts['fleet_from']}" if remaining else "repair around annulled trips"
-        for phase in ((0,) if sum(b - a for a, b in zones) <= 240 else (0, 2)):
-            m = _solve(line, cfg, _candidates(seed, cutoff, zones, 3, phase), limit, start=seed)
-            wait = "-" if m.solution.objective is None else round(m.solution.objective)
-            log(f"  {label}: {m.solution.status}, wait = {wait}")
-            best = _better(best, m)
+        # Least disruption first: only trains near the problem may move. If that cannot work,
+        # let every later train move up to 3 minutes as well.
+        for nudge, how in ((0, "other trains keep their times"), (3, "other trains may move up to 3 min")):
+            for phase in ((0,) if sum(b - a for a, b in zones) <= 240 else (0, 2)):
+                m = _solve(line, cfg, _candidates(seed, cutoff, zones, nudge, phase), limit, start=seed)
+                wait = "-" if m.solution.objective is None else round(m.solution.objective)
+                log(f"  {label}, {how}: {m.solution.status}, wait = {wait}")
+                best = _better(best, m)
+            if best is not None and best.solution.values is not None:
+                break
         if best is not None and best.solution.values is not None:
             used = opts
             break

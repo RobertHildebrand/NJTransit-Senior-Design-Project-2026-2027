@@ -90,3 +90,27 @@ svg .trip:hover,svg .trip.hot{stroke-width:3.4}
 svg .bar{cursor:pointer}svg .bar:hover{opacity:.8}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
 .kv dt{color:var(--ink2)}.kv dd{margin:0}
+
+/* ---- map, compare, annul modes ---- */
+.clock{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;min-width:64px}
+.check{display:flex;align-items:center;gap:6px}
+.maps{display:grid;grid-template-columns:1fr;gap:16px}
+.maps.two{grid-template-columns:1fr 1fr}
+@media(max-width:980px){.maps.two{grid-template-columns:1fr}}
+.mapbox{border:1px solid var(--grid);border-radius:8px;padding:10px 12px;background:#fbfcfd}
+.mapbox h3{margin:0 0 6px;font-size:14px}
+.mapstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+.mapstats div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.mapstats .lab{font-size:12px;color:var(--ink2)}.mapstats .val{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+.mapsvg{display:block;margin:0 auto;max-width:100%}
+svg .stn{font-size:11px;fill:var(--ink2)}
+svg .cnt{font-size:10.5px;fill:var(--ink);font-weight:600}
+.modebox{background:#f7f8fa;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+.modebox .seg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.modebox .seg button{font-size:12.5px;padding:5px 10px}
+.modebox .seg button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+table.data tr.struck td{color:var(--bad)}
+table.data tr.struck td.t{text-decoration:line-through}
+.sw{display:inline-block;width:22px;height:0;border-top:2px solid #999;vertical-align:middle;margin-right:6px}
+.sw.dash{border-top-style:dashed}
+td.better{color:var(--good);font-weight:600}td.worse{color:var(--bad);font-weight:600}

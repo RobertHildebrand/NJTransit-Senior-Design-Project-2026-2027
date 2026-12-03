@@ -45,6 +45,9 @@ class AppTests(unittest.TestCase):
         code, body = self.call("/api/scenario?name=NJT%20Gaps"); v = json.loads(body)
         self.assertEqual(len(v["trips"]), 77); self.assertEqual(len(v["stations"]), 21); self.assertEqual(len(v["issues"]), 4)
         self.assertEqual(self.call("/api/scenario?name=nope")[0], 400)
+        self.assertEqual(len(v["geo"]["stations"]), 21); self.assertGreater(len(v["geo"]["shape"]), 100)      # map data
+        self.assertEqual(sum(s["weekday_boardings"] or 0 for s in v["geo"]["stations"]), 5573)
+        self.assertEqual(v["annulled_trips"], []); self.assertEqual(v["request"], {})
 
     def test_03_local_only(self):
         self.assertEqual(self.call("/api/ping", headers={"Host": "example.com"})[0], 403)
@@ -123,6 +126,12 @@ class AppTests(unittest.TestCase):
         self.assertGreaterEqual(sum(r["metrics"]["trips"].values()), 94)        # 97 possible; a 30-minute rebuild gives 62
         self.assertEqual(r["metrics"]["single_track_conflicts"], 0); self.assertLessEqual(r["metrics"]["max_gap_min"], 30)
         self.assertFalse(engine.validate_departures(Line(self.home / "data/line.json"), r["config"], r["departures"]))
+        # least disruption: with one trip annulled, most other trains keep their exact times
+        same = sum(len(set(r["departures"][d]) & set(src["departures"][d])) for d in "NS")
+        self.assertGreaterEqual(same, 80)
+        # the request is stored, and the annulled trip is reported, so the replan can be revised (un-annulled) later
+        v = json.loads(self.call("/api/scenario?name=midday_repair")[1])
+        self.assertEqual(v["request"]["effective_time"], "08:00"); self.assertEqual(v["annulled_trips"], [{"key": f"optimized_8_LRV|N|{victim}", "dir": "NB", "dep": victim}])
 
 
 if __name__ == "__main__":

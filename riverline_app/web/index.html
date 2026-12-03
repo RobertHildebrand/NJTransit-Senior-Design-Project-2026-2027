@@ -21,7 +21,9 @@
 
 <nav class="tabs" role="tablist">
   <button data-tab="overview" class="on">Overview</button>
+  <button data-tab="map">Map</button>
   <button data-tab="schedule">Schedule</button>
+  <button data-tab="compare">Compare</button>
   <button data-tab="replan">Annul &amp; replan</button>
   <button data-tab="new">New schedule</button>
   <button data-tab="data">Data &amp; history</button>
@@ -61,6 +63,38 @@
     </div>
   </section>
 
+  <!-- ============ MAP ============ -->
+  <section id="tab-map" class="tab">
+    <div class="card">
+      <div class="toolbar" style="margin-top:0">
+        <button id="mpPlay" class="primary" style="min-width:84px">Play</button>
+        <span id="mpClock" class="clock">05:30</span>
+        <input id="mpTime" type="range" min="330" max="1320" step="1" value="480" aria-label="Time of day" style="flex:1;min-width:220px">
+        <label>Speed <select id="mpSpeed"><option value="2">Slow</option><option value="6" selected>Normal</option><option value="15">Fast</option><option value="40">Very fast</option></select></label>
+        <label class="check"><input id="mpSide" type="checkbox"> Side by side with <strong id="mpCmpName"></strong></label>
+      </div>
+      <div id="mpMaps" class="maps"></div>
+      <div class="legend" style="margin-top:10px">
+        <span><i style="background:#257de0;border-radius:50%"></i>Northbound train</span>
+        <span><i style="background:#f47230;border-radius:50%"></i>Southbound train</span>
+        <span><i style="background:rgba(91,100,112,.28);border:1px solid #5b6470;border-radius:50%"></i>Riders waiting at a station (circle area, number to its left)</span>
+        <span>Number in a train: riders on board</span>
+        <span><i style="background:#1f3a5f;height:5px;border-radius:2px;vertical-align:2px"></i>Double track or siding</span>
+        <span><i style="background:#9aa3af;height:2px;border-radius:0;vertical-align:4px"></i>Single track</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Riders waiting on platforms through the day <span class="unit">all stations, both directions</span></h2>
+      <div id="mpWaitChart"></div>
+      <p class="muted small" id="mpNote"></p>
+    </div>
+  </section>
+
+  <!-- ============ COMPARE ============ -->
+  <section id="tab-compare" class="tab">
+    <div id="cmpBody"></div>
+  </section>
+
   <!-- ============ SCHEDULE ============ -->
   <section id="tab-schedule" class="tab">
     <div class="subtabs" id="schedTabs">
@@ -80,7 +114,7 @@
     <div class="grid-form">
       <div class="card">
         <h2>1. What changed</h2>
-        <p class="muted small">Replanning starts from <strong id="replanBase"></strong>. Trips before the effective time stay exactly as they are.</p>
+        <div id="anMode" class="modebox"></div>
         <div class="form">
           <label>New scenario name <input id="anName" type="text" maxlength="60"></label>
           <label>Reason <input id="anReason" type="text" placeholder="e.g. LRV 3 out of service"></label>
@@ -197,6 +231,7 @@
 </main>
 <div id="tip" class="tip" hidden></div>
 <footer class="foot">Planning and review tool. Single cars, full-line trips and fixed running times only; it does not model crews, yard moves or live delays. <span id="ver"></span></footer>
+<script src="views.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

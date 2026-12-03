@@ -280,7 +280,8 @@ def execute_job(root,job_id,log=print):
             dep,met,blocks=accept(line,cfg,dep,status,started);parent=src['name'];reason=p['options']['reason']
             for d in 'NS':
                 if [t for t in dep[d] if t<cutoff]!=[t for t in seed[d] if t<cutoff]:raise RuntimeError('Frozen departure history changed.')
-        snap={'name':name,'config':cfg,'departures':dep,'metrics':met,'issues':[],'parent':parent,'reason':reason,'annulled':annulled,'frozen_before':cutoff,'provenance':'Saved input configuration','created':utc()}
+        snap={'name':name,'config':cfg,'departures':dep,'metrics':met,'issues':[],'parent':parent,'reason':reason,'annulled':annulled,'frozen_before':cutoff,'provenance':'Saved input configuration','created':utc(),
+              'request':(p.get('options') or {}) if parent else {}}   # what was asked for, so a replan can be revised later
         repo.save(snap,job_id)
         try:export_snapshot(repo,snap)
         except Exception as e:log('Schedule saved; CSV export failed: '+str(e))
