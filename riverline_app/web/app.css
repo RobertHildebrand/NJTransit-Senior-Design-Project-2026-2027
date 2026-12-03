@@ -116,3 +116,30 @@ table.data tr.struck td.t{text-decoration:line-through}
 td.better{color:var(--good);font-weight:600}td.worse{color:var(--bad);font-weight:600}
 
 [hidden]{display:none!important}
+
+/* ---- planner ---- */
+.plgrid{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;align-items:start}
+@media(max-width:1100px){.plgrid{grid-template-columns:1fr}}
+.plside .card{margin-bottom:12px;padding:12px 14px}
+.plside h2{font-size:14px;margin-bottom:8px}
+svg .ptrip{fill:none;cursor:grab}
+svg .ptrip.hit{stroke:transparent;stroke-width:11}
+svg.dragging, svg.dragging .ptrip{cursor:grabbing}
+.plscore{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:13px}
+.plscore .big{font-size:22px;font-weight:650}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.issue{display:block;width:100%;text-align:left;border:0;border-left:3px solid var(--bad);background:#fdf5f4;padding:6px 8px;margin:0 0 5px;border-radius:0 6px 6px 0;font-size:12.5px;cursor:pointer;white-space:normal}
+.issue.warn{border-left-color:var(--warn);background:#fff8ea}
+.issue.block{border-left-color:#191919;background:#f1f1f1;font-weight:600}
+.nudge{display:flex;gap:4px;align-items:center}.nudge button{padding:5px 8px;font-size:12.5px}
+.nudge input{width:70px;text-align:center;padding:6px;border:1px solid #c9ced6;border-radius:6px;font:inherit}
+.jobprog{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:16px;align-items:center;margin-top:8px}
+.propbox{border:1px solid #bfe3c9;background:#effaf2;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px}
+.propbox.bad{border-color:#f1c4c0;background:#fdf1f0}
+.legend i.sw{width:22px;height:0;border-radius:0;background:none;border-top:2px solid #999;vertical-align:middle}
+.legend i.sw.dash{border-top-style:dashed}
+.form label.check{display:flex;align-items:center;gap:8px}
+#plIssues{max-height:250px;overflow:auto}
+.plside .form label,.plside .form input,.plside .form select{min-width:0}
+.plside .form label span{flex-wrap:wrap}
+.plside .form label span button{padding:6px 9px;font-size:12.5px}

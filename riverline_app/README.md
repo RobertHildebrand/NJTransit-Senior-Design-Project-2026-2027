@@ -40,6 +40,7 @@ sent over the internet.
 | Map | The line with trains moving through the day (play, pause, drag the time). Circles show riders waiting at each station, numbers in trains show riders on board, and a chart shows total riders waiting through the day. Tick "Side by side" to watch two schedules together. |
 | Schedule | Time–distance chart (where trains meet), vehicle plan, station timetable, stop board, departures and gaps, changes from the parent schedule, validation. |
 | Compare | The viewed schedule against the "Compare with" one: counts of unchanged, retimed, annulled, removed and added trains, every measure side by side, gaps through the day, a time–distance chart of the trains that differ, and the list of changes. Opens automatically after a replan. |
+| Planner | Retime trains by hand on a time–distance chart: drag a train, or select it and nudge, freeze it, or give it an earliest and latest time. The draft is scored as you go: mean wait, every broken rule in words (click one to find it), red dots at single-track conflicts, and gap strips that darken with rider waiting and turn red when a headway rule breaks. **Quick repair** tries small moves for three seconds. **Reoptimise** finds the best timetable inside your freezes and bounds and shows it as a proposal with the list of differences; adopt it, compare it, or discard it. Save the draft as a schedule when you like it. |
 | Annul & replan | Tick the trips to cancel (or none, if only the fleet changes), give a reason and an effective time, optionally reduce the fleet, and replan. The original schedule is kept. When you view a replan, its annulled trips are shown crossed out: untick one to restore it (or tick more) and replan again. |
 | New schedule | Enter fleet, headways, hours, demand and rules, then generate. |
 | Data & history | Export to Excel or CSV, load a schedule from a file, delete schedules, see every request and its log. |
@@ -48,6 +49,37 @@ Times are 24-hour times in the service day (for example `14:30`), not the clock 
 
 Searches take from one minute (Quick) to ten minutes or more (Standard). You can keep using the
 dashboard while one runs, and cancel it. A failed or cancelled search changes nothing.
+
+## While a search runs
+
+The banner (and the Planner) plot two lines: the best timetable found so far and the best that
+could still exist. A sentence underneath says what is going on:
+
+- *Looking for a first legal timetable*: nothing found yet.
+- *Still finding better timetables*: worth waiting.
+- *Mostly proving this one cannot be beaten*: the answer has stopped changing and the proof is
+  close. Stopping costs almost nothing.
+- *No better timetable for N s, and the proof is not close*: unclear whether waiting will help.
+
+**Stop and keep the best so far** ends the search and uses the timetable it has (after the usual
+check). Cancel throws the search away.
+
+## Knowing early that something cannot work
+
+Before any search, the Planner checks what you pinned down: two frozen trains that conflict on
+single track or sit too close together, a frozen train in a blocked period, more frozen trains on
+the road than vehicles, a train with no legal minute inside its bounds, and headways that cannot
+be kept between your bounds. These are listed under "Cannot work as set up" with what to change.
+When the cause is a combination the quick check cannot see, the solver usually proves it within a
+second or two; Reoptimise then lets trains further from the change move (1 h, 2 h, 4 h, whole day)
+before it gives up.
+
+## Prepared answers (hybrid)
+
+Annul & replan first looks in the prepared library (`resources/library/`, or a `library` folder in
+the data folder). If the same disruption of the same timetable is there, and it still passes the
+full check for the effective time you gave, it is used at once. Otherwise the solver runs. Untick
+"Use a prepared answer" to force a fresh search.
 
 ## Library edition: one web page, nothing to install
 
@@ -130,6 +162,10 @@ ended on the 30-minute fallback pattern.
   the fleet; the reduction takes effect when a vehicle is next at a terminal.
 - Single cars, full-line trips and fixed running times only. No crews, yard moves, short turns or
   live delays. Pennsauken TC has no time in the supplied running-time profile, so its column is blank.
+- **Planner limits.** Trains keep their order within a direction, and each stays inside its own
+  window; Quick repair is a heuristic and often cannot untangle single-track conflicts (use
+  Reoptimise). Live progress and stop-and-keep need the `highspy` package (bundled in the built
+  programs); without it searches still run, without the progress display.
 - The free HiGHS solver is used. Tight fleets with extra rules may need Standard effort, and some
   combinations will not solve in the time allowed.
 
@@ -139,7 +175,9 @@ ended on the 30-minute fallback pattern.
 main.py                 start here: server, browser, control window, optimizer child process
 app/engine.py           the team's application core (three marked changes)
 app/replan.py           repair search for annulments; starting point for new schedules
-app/fastplan.py         experimental: solver-free checker, local search, timetable splicing
+app/planner.py          hands-on planning: scoring, fast infeasibility check, repair, reoptimise, progress advice
+app/library.py          prepared answers: look-up and re-check before use
+app/fastplan.py         solver-free checker (used by the Planner); experimental local search and splicing
 app/cpsat.py            experimental: replanning as a constraint program (needs `pip install ortools`)
 tools/                  bench_replan.py, build_library.py, build_static.py
 library/                example library and the one-page library edition
@@ -148,7 +186,7 @@ app/server.py           local web server and request runner
 app/workspace.py        data folder and first-run setup
 riverline/              the team's timetable model (unchanged)
 resources/              base config, line data, station positions and boardings, the eight supplied schedules
-web/                    the dashboard (plain HTML, CSS and JavaScript, no libraries); views.js has the map and comparison
+web/                    the dashboard (plain HTML, CSS and JavaScript, no libraries): views.js map and comparison, planner.js, library_mode.js
 tests/                  test_engine.py (the team's tests, minus the Excel ones), test_app.py
 packaging/              build recipe, build scripts, packaged-program smoke test
 ```

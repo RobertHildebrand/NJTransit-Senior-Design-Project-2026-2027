@@ -106,6 +106,6 @@ if __name__ == "__main__":
             m = r["snapshot"]["metrics"] if r["ok"] else {}
             print(f"[{len(done):3d}/{len(todo)}] {r['case']['id']:22s} {'ok ' if r['ok'] else 'NO '} {r['seconds']:6.1f}s  " + (f"{r['method']:36s} trips {sum(m['trips'].values())} wait {m['avg_wait_per_rider_min']}" if r["ok"] else r["error"]), flush=True)
     done.sort(key=lambda r: (r["case"]["kind"], r["case"]["id"]))
-    Path(a.out).write_text(json.dumps({"base": a.base, "built": engine.utc(), "backend": a.backend, "seconds": round(time.time() - t0), "results": done}, separators=(",", ":")))
+    Path(a.out).write_text(json.dumps({"base": a.base, "base_departures": src["departures"], "built": engine.utc(), "backend": a.backend, "seconds": round(time.time() - t0), "results": done}, separators=(",", ":")))
     ok = sum(r["ok"] for r in done)
     print(f"\n{ok}/{len(done)} cases solved in {round(time.time() - t0)} s -> {a.out}")

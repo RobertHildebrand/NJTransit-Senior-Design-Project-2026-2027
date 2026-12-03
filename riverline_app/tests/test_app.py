@@ -1,5 +1,5 @@
 """Tests for the standalone app layer: data folder, import/export, web API, repair replanning."""
-import io, json, sys, tempfile, unittest, urllib.error, urllib.request, zipfile
+import io, json, sys, tempfile, time, unittest, urllib.error, urllib.request, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT))
 from app import engine, exporter, workspace
@@ -170,6 +170,68 @@ class AppTests(unittest.TestCase):
         html = (tmp / "lib.html").read_text(encoding="utf-8")
         self.assertIn("window.RL_LIBRARY=", html); self.assertNotIn('<script src=', html); self.assertNotIn('<link rel="stylesheet"', html)
         self.assertEqual(html.count('"kind":"annul"'), 4)
+
+    def _plan(self, name="optimized_8_LRV"):
+        v = json.loads(self.call("/api/scenario?name=" + name)[1])
+        return {"base": name, "slack": 25, "may_drop": False, "scope": "near", "removed": [],
+                "trips": [{"id": i, "dir": "N" if t["dir"] == "NB" else "S", "dep": t["dep"], "orig": t["dep"], "frozen": False, "lo": None, "hi": None} for i, t in enumerate(v["trips"])]}
+
+    def test_12_planner_evaluate_and_fast_infeasibility(self):
+        plan = self._plan()
+        e = json.loads(self.call("/api/plan/evaluate", {"plan": plan})[1])
+        self.assertTrue(e["legal"]); self.assertEqual(e["cost"], 84015); self.assertEqual(e["issues"], []); self.assertEqual(e["blockers"], [])
+        t = next(x for x in plan["trips"] if x["dir"] == "S" and x["dep"] >= 13 * 60); t["dep"] -= 7; t["frozen"] = True
+        e = json.loads(self.call("/api/plan/evaluate", {"plan": plan})[1])
+        self.assertFalse(e["legal"]); kinds = {i["kind"] for i in e["issues"]}
+        self.assertIn("meet", kinds); self.assertIn("gap_short", kinds)
+        meet = next(i for i in e["issues"] if i["kind"] == "meet")
+        self.assertIn("single track between", meet["text"]); self.assertIsNotNone(meet["mp"])
+        self.assertGreater(len(e["held"]), 40)                      # trains far from the change are held
+        other = next(x for x in plan["trips"] if x["dir"] == "N" and x["dep"] == meet["nb"]); other["frozen"] = True
+        e = json.loads(self.call("/api/plan/evaluate", {"plan": plan})[1])
+        self.assertTrue(any("conflict on single track" in b["text"] for b in e["blockers"]))        # two frozen trains that cannot both run
+
+    def test_13_planner_reoptimise_respects_freeze_and_reports_progress(self):
+        from app import planner
+        plan = self._plan()
+        t = next(x for x in plan["trips"] if x["dir"] == "S" and x["dep"] >= 13 * 60); t["dep"] -= 3; t["frozen"] = True; pinned = t["dep"]
+        rid = json.loads(self.call("/api/plan/optimise", {"plan": plan, "limit": 120})[1])["id"]
+        for _ in range(200):
+            s = json.loads(self.call("/api/plan/status?id=" + rid)[1])
+            if not s["running"]:
+                break
+            time.sleep(1)
+        res = s["result"]; self.assertTrue(res["ok"], res)
+        self.assertTrue(res["evaluation"]["legal"]); self.assertIn(pinned, [x["dep"] for x in res["plan"]["trips"] if x["dir"] == "S" and x["frozen"]])
+        for x in res["plan"]["trips"]:                                   # nobody moved further than allowed
+            if x["orig"] is not None and not x["frozen"]:
+                self.assertLessEqual(abs(x["dep"] - next(o["dep"] for o in plan["trips"] if o["id"] == x["id"])), 25)
+        self.assertTrue(s["points"]); self.assertEqual(s["advice"]["state"], "done"); self.assertEqual(res["reach"], 120)   # one hour was proven impossible, so it widened
+        code, body = self.call("/api/plan/save", {"plan": res["plan"], "name": "from_planner", "reason": "test"}); self.assertEqual(code, 200, body)
+        self.assertEqual(json.loads(body)["issues"], 0)
+        # the advice text distinguishes "still improving" from "only proving"
+        self.assertEqual(planner.advise([[1, None, None]], True)["state"], "searching")
+        self.assertEqual(planner.advise([[1, 100.0, 90.0], [2, 95.0, 90.0]], True)["state"], "improving")
+        self.assertEqual(planner.advise([[1, 100.0, 99.5]] + [[t, 100.0, 99.6] for t in range(2, 40)], True)["state"], "proving")
+        self.assertEqual(planner.advise([[1, 100.0, 80.0]] + [[t, 100.0, 80.5] for t in range(2, 40)], True)["state"], "stalled")
+
+    def test_14_prepared_answer_is_used_and_checked(self):
+        v = json.loads(self.call("/api/scenario?name=optimized_8_LRV")[1])
+        key = next(t["key"] for t in v["trips"] if t["dir"] == "NB" and t["dep"] >= 9 * 60)
+        opts = {"reason": "library test", "effective_time": "08:30", "remaining_vehicles": 0, "restore_time": "", "maximum_gap": 0, "blackout_minutes": 1, "effort": "quick"}
+        code, body = self.call("/api/annul", {"name": "lib_hit", "base": "optimized_8_LRV", "selected": [key], "options": opts}); r = json.loads(body)
+        self.assertEqual(code, 200, body); self.assertTrue(r.get("library"), r)
+        snap = json.loads(self.call("/api/scenario?name=lib_hit")[1])
+        self.assertEqual(snap["issues"], []); self.assertEqual(snap["parent"], "optimized_8_LRV"); self.assertIn("Prepared in advance", snap["provenance"])
+        # an effective time after the prepared plan already changed something must not use it
+        late = {**opts, "effective_time": hhmm_(int(key.rsplit("|", 1)[1]) - 2)}
+        code, body = self.call("/api/annul", {"name": "lib_late", "base": "optimized_8_LRV", "selected": [key], "options": late}); r = json.loads(body)
+        self.assertEqual(code, 200, body); self.assertFalse(r.get("library"), r); self.assertIn("job", r)
+        self.call("/api/cancel", {})
+
+
+def hhmm_(m):
+    return f"{m // 60:02d}:{m % 60:02d}"
 
 
 if __name__ == "__main__":

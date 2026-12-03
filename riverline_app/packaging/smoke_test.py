@@ -32,17 +32,29 @@ try:
     assert urllib.request.urlopen(base + "/api/export.xlsx?name=optimized_8_LRV").read()[:2] == b"PK"
     trips = call("/api/scenario?name=optimized_8_LRV")["trips"]
     victim = next(t["key"] for t in trips if t["dep"] >= 19 * 60)
-    call("/api/annul", {"name": "smoke_replan", "base": "optimized_8_LRV", "selected": [victim],
-                        "options": {"reason": "smoke test", "effective_time": "18:30", "remaining_vehicles": 0, "restore_time": "",
-                                    "maximum_gap": 0, "blackout_minutes": 1, "effort": "quick"}})
+    opts = {"reason": "smoke test", "effective_time": "18:30", "remaining_vehicles": 0, "restore_time": "", "maximum_gap": 0, "blackout_minutes": 1, "effort": "quick"}
+    # 1. prepared answer: instant, no search
+    r = call("/api/annul", {"name": "smoke_library", "base": "optimized_8_LRV", "selected": [victim], "options": opts})
+    assert r.get("library"), r
+    # 2. live search in the packaged solver, with progress reporting
+    r = call("/api/annul", {"name": "smoke_replan", "base": "optimized_8_LRV", "selected": [victim], "options": opts, "use_library": False})
+    seen = 0
     for _ in range(240):
         st = call("/api/state")
         if not st["running"]:
             break
-        time.sleep(1)
+        seen = max(seen, len(call("/api/progress?id=" + r["job"])["points"]))
+        time.sleep(0.5)
     job = st["jobs"][0]
+    seen = max(seen, len(call("/api/progress?id=" + r["job"])["points"]))
     assert job["status"] == "Succeeded", (job, call("/api/joblog?id=" + job["id"]))
-    assert any(s["name"] == "smoke_replan" for s in st["scenarios"])
+    assert {"smoke_replan", "smoke_library"} <= {s["name"] for s in st["scenarios"]}
+    print("progress points seen during the search:", seen, "(0 means the highspy interface is missing from the package)")
+    assert seen > 0
+    # 3. planner scoring
+    plan = {"base": "optimized_8_LRV", "slack": 10, "trips": [{"dir": "N" if t["dir"] == "NB" else "S", "dep": t["dep"], "orig": t["dep"], "frozen": False, "lo": None, "hi": None} for t in trips]}
+    ev = call("/api/plan/evaluate", {"plan": plan})
+    assert ev["legal"] and ev["cost"] == 84015, ev
     print("Packaged program OK:", exe)
 finally:
     try:

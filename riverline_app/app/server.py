@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlparse
 
 import yaml
 
-from app import engine, exporter, workspace
+from app import engine, exporter, library, planner, workspace
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
@@ -27,12 +27,46 @@ class Jobs:
         self.lock = threading.Lock()
         self.process = None
         self.current = None
+        self.plan_run = None
 
-    def command(self, jid):
+    def command(self, jid, flag="--run-job"):
         if getattr(sys, "frozen", False):
-            return [sys.executable, "--run-job", jid, "--home", str(self.home)]
+            return [sys.executable, flag, jid, "--home", str(self.home)]
         main = Path(__file__).resolve().parents[1] / "main.py"
-        return [sys.executable, str(main), "--run-job", jid, "--home", str(self.home)]
+        return [sys.executable, str(main), flag, jid, "--home", str(self.home)]
+
+    def start_plan(self, request: dict) -> str:
+        """Planner optimisation: same single optimiser slot, but the answer is a proposal, not a saved schedule."""
+        import uuid
+        with self.lock:
+            self._reap()
+            if self.process is not None:
+                raise ValueError("A search is already running. Wait for it or stop it first.")
+            rid = uuid.uuid4().hex
+            (self.home / "state" / f"plan_{rid}.json").write_text(json.dumps(request), encoding="utf-8")
+            kwargs = {"cwd": str(self.home), "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+            if os.name == "nt":
+                kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+            self.process = subprocess.Popen(self.command(rid, "--plan-job"), **kwargs)
+            self.current, self.plan_run = None, rid
+            return rid
+
+    def plan_status(self, rid: str) -> dict:
+        with self.lock:
+            running = self.plan_run == rid and self.process is not None and self.process.poll() is None
+            if self.plan_run == rid and not running and self.process is not None:
+                self.process = None
+        state = self.home / "state"
+        rows = planner.read_progress(state, rid)
+        pts = [p[1:] for p in rows if p[0] == rows[-1][0]] if rows else []      # the current attempt only
+        out = {"running": running, "points": pts[-400:], "advice": planner.advise(pts, running)}
+        res = state / f"plan_{rid}.result.json"
+        if not running:
+            out["result"] = json.loads(res.read_text(encoding="utf-8")) if res.exists() else {"ok": False, "error": "The optimiser stopped unexpectedly.", "blockers": []}
+        return out
+
+    def request_stop(self, rid: str):
+        (self.home / "state" / f"stop_{rid}").write_text("stop")
 
     def start(self, action, payload):
         with self.lock:
@@ -67,7 +101,8 @@ class Jobs:
 
     def _reap(self):
         if self.process is not None and self.process.poll() is not None:
-            self._mark(self.current, "Failed", "The optimizer stopped unexpectedly. See the log for this request.")
+            if self.current:
+                self._mark(self.current, "Failed", "The optimizer stopped unexpectedly. See the log for this request.")
             self.process = None
             self.current = None
 
@@ -86,7 +121,8 @@ class Jobs:
                 self.process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 self.process.kill()
-            self._mark(self.current, "Cancelled", "Cancelled by user. Existing scenarios are unchanged.")
+            if self.current:
+                self._mark(self.current, "Cancelled", "Cancelled by user. Existing scenarios are unchanged.")
             self.process = None
             self.current = None
             return True
@@ -171,6 +207,14 @@ def make_handler(home: Path, jobs: Jobs, web: Path, on_quit, touch):
                         return self.send(200, exporter.scenario_view(r, q.get("name", "")))
                     finally:
                         r.close()
+                if url.path == "/api/progress":            # live solver progress for a running request
+                    jid = "".join(ch for ch in q.get("id", "") if ch.isalnum())
+                    rows = planner.read_progress(home / "state", jid)
+                    last = [p[1:] for p in rows if p[0] == rows[-1][0]] if rows else []
+                    return self.send(200, {"solve": rows[-1][0] + 1 if rows else 0, "points": last[-400:], "advice": planner.advise(last, jobs.poll() == jid)})
+                if url.path == "/api/plan/status":
+                    rid = "".join(ch for ch in q.get("id", "") if ch.isalnum())
+                    return self.send(200, jobs.plan_status(rid))
                 if url.path == "/api/joblog":
                     jid = "".join(ch for ch in q.get("id", "") if ch.isalnum())
                     return self.send(200, {"log": jobs.log_tail(jid, 400)})
@@ -227,11 +271,49 @@ def make_handler(home: Path, jobs: Jobs, web: Path, on_quit, touch):
                         if when:
                             p["options"]["fleet_from"] = when
                         engine.prepare_annulment(base, p["selected"], p["options"])
+                        if p.get("use_library", True):          # the same disruption may have been worked out in advance
+                            hit = library.find(home, Line(home / "data/line.json"), base, p["selected"], p["options"])
+                            if hit:
+                                snap = library.save_from_library(r, Line(home / "data/line.json"), p["name"], base, p["selected"], p["options"], hit)
+                                return self.send(200, {"library": True, "name": snap["name"], "case": hit[2]})
                     finally:
                         r.close()
                     jid = jobs.start("Annul selected trips", {"name": p["name"], "base": p["base"],
                                                               "selected": p["selected"], "options": p["options"]})
                     return self.send(200, {"job": jid, "fleet_from": when})
+                if path == "/api/stop":                     # stop the running search but keep its best answer
+                    jid = "".join(ch for ch in str(p.get("id", "")) if ch.isalnum())
+                    if not jid:
+                        raise ValueError("Nothing to stop.")
+                    jobs.request_stop(jid)
+                    return self.send(200, {"stopping": jid})
+                if path.startswith("/api/plan/"):
+                    from riverline.line import Line
+                    r = self.repo()
+                    try:
+                        line = Line(home / "data/line.json")
+                        plan = p["plan"]
+                        cfg = planner.plan_config(r.get(plan["base"]))
+                        if path == "/api/plan/evaluate":
+                            focused = planner.focus(line, cfg, plan)
+                            return self.send(200, {**planner.explain(line, cfg, plan), "blockers": planner.precheck(line, cfg, focused),
+                                                   "held": [[t["dir"], t["dep"]] for t in focused["trips"] if t.get("held")]})
+                        if path == "/api/plan/repair":
+                            focused = planner.focus(line, cfg, plan)
+                            blockers = planner.precheck(line, cfg, focused)
+                            if blockers:
+                                return self.send(200, {"ok": False, "error": "This cannot work as set up.", "blockers": blockers})
+                            res = planner.repair(line, cfg, focused, float(p.get("seconds", 3)))
+                            new_plan = planner.apply(plan, res["departures"])
+                            return self.send(200, {"ok": True, "plan": new_plan, "evaluation": planner.explain(line, cfg, new_plan), "moves_tried": res["moves_tried"]})
+                        if path == "/api/plan/optimise":
+                            return self.send(200, {"id": jobs.start_plan({"plan": plan, "limit": min(600, max(5, float(p.get("limit", 60))))})})
+                        if path == "/api/plan/save":
+                            snap = planner.save_draft(r, line, p.get("name", ""), plan, p.get("reason", ""))
+                            return self.send(200, {"name": snap["name"], "issues": len(snap["issues"])})
+                    finally:
+                        r.close()
+                    return self.send(404, {"error": "Not found"})
                 if path == "/api/cancel":
                     return self.send(200, {"cancelled": jobs.cancel()})
                 if path == "/api/import":

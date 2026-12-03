@@ -63,7 +63,7 @@ async function loadScenario(name) {
   await setAnnulMode(hasParent ? "revise" : "further");
   renderAll();
 }
-function renderAll() { renderOverview(); renderSchedule(); renderAnnul(); renderScenarioTables(); renderExport(); renderMap(true); renderCompare(); }
+function renderAll() { renderOverview(); renderSchedule(); renderAnnul(); renderScenarioTables(); renderExport(); renderMap(true); renderCompare(); renderPlanner(); }
 const row = (name) => S.state.scenarios.find((s) => s.name === name);
 
 /* ---------------- overview ---------------- */
@@ -288,7 +288,12 @@ $("btnAnnul").onclick = async () => {
   try {
     if (!S.picked.size && !Number($("anFleet").value || 0)) throw new Error(S.anMode === "revise" ? `Nothing is annulled any more, so there is nothing to replan. View ${S.anBase.name} instead: it is the plan with every trip running.` : "Tick at least one trip to annul in the list on the right, or enter how many vehicles are still available.");
     const name = $("anName").value.trim();
-    const r = await api("/api/annul", { name, base: S.anBase.name, selected: [...S.picked], options: { reason: $("anReason").value, effective_time: $("anTime").value, remaining_vehicles: Number($("anFleet").value || 0), restore_time: $("anRestore").value || "", maximum_gap: Number($("anGap").value || 0), blackout_minutes: Number($("anBlackout").value || 1), effort: $("anEffort").value } });
+    const r = await api("/api/annul", { name, base: S.anBase.name, selected: [...S.picked], use_library: $("anLibrary").checked, options: { reason: $("anReason").value, effective_time: $("anTime").value, remaining_vehicles: Number($("anFleet").value || 0), restore_time: $("anRestore").value || "", maximum_gap: Number($("anGap").value || 0), blackout_minutes: Number($("anBlackout").value || 1), effort: $("anEffort").value } });
+    if (r.library) {                                   // this disruption was worked out in advance: no waiting
+      await refreshState(); await loadScenario(r.name); S.compare = S.view.parent; $("selCompare").value = S.compare; renderOverview(); showTab("compare");
+      toast(`Prepared answer used (${r.case}). Checked against the rules just now; no search was needed.`);
+      return;
+    }
     startWatching(r.job, "Replanning: " + name);
   } catch (e) { fail(e); }
 };
@@ -324,12 +329,16 @@ $("btnGenerate").onclick = async () => {
 function startWatching(jid, title) { S.watch = jid; S.jobStart = Date.now(); $("jobTitle").textContent = title; refreshState().catch(fail); }
 function renderJob() {
   const st = S.state, running = st.running;
-  $("jobBanner").hidden = !running;
+  $("jobBanner").hidden = !running; if (!running) $("jobProgress").hidden = true;
   document.querySelectorAll("#btnAnnul,#btnGenerate,#btnImport").forEach((b) => (b.disabled = !!running));
   if (running) {
     if (!S.watch) { S.watch = running; S.jobStart = Date.now(); const j = st.jobs.find((x) => x.id === running); $("jobTitle").textContent = j ? j.action : "Searching…"; }
     const s = Math.floor((Date.now() - S.jobStart) / 1000); $("jobElapsed").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} elapsed. You can keep using the dashboard.`;
     const log = $("jobLog"); log.textContent = st.log || "Starting the optimizer…"; log.scrollTop = log.scrollHeight;
+    api("/api/progress?id=" + running).then((p) => {
+      $("jobProgress").hidden = !p.points.length; if (!p.points.length) return;
+      progressChart($("jobProgChart"), p.points); $("jobAdvice").textContent = (p.solve > 1 ? `Search step ${p.solve}. ` : "") + p.advice.text;
+    }).catch(() => {});
   } else if (S.watch) {
     const j = st.jobs.find((x) => x.id === S.watch); S.watch = null;
     if (j && j.status === "Succeeded") {
@@ -349,6 +358,7 @@ function renderJobs() {
   $("tblJobs").innerHTML = `<tr><th>Started (UTC)</th><th>Request</th><th>Status</th><th>Result</th><th>Message</th><th></th></tr>` + (S.state.jobs.map((j) => `<tr><td>${esc(j.created.replace("T", " ").slice(0, 19))}</td><td>${esc(j.action)}</td><td><span class="pill ${cls[j.status] || ""}">${esc(j.status)}</span></td><td>${esc(j.result || "")}</td><td class="wrap">${esc(j.message || "")}</td><td><button class="link" data-log="${esc(j.id)}">Log</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">No requests yet.</td></tr>`);
 }
 $("tblJobs").addEventListener("click", async (e) => { const id = e.target.dataset.log; if (!id) return; try { const r = await api("/api/joblog?id=" + id); const el = $("histLog"); el.hidden = false; el.style.maxHeight = "300px"; el.textContent = r.log || "No log recorded for this request."; } catch (err) { fail(err); } });
+$("btnStopKeep").onclick = async () => { if (S.state && S.state.running) { try { await api("/api/stop", { id: S.state.running }); toast("Stopping. The best timetable found so far will be checked and saved."); } catch (e) { fail(e); } } };
 $("btnCancel").onclick = async () => { if (confirm("Stop the running search? Existing scenarios are not affected.")) { try { await api("/api/cancel", {}); await refreshState(); } catch (e) { fail(e); } } };
 
 /* ---------------- data tab ---------------- */
@@ -381,6 +391,7 @@ function showTab(name) {
   if (name === "map") renderMap(true);
   if (name === "compare") renderCompare();
   if (name === "library") renderLibrary();
+  if (name === "planner") renderPlanner();
   window.scrollTo(0, 0);
 }
 document.querySelector(".tabs").addEventListener("click", (e) => e.target.dataset.tab && showTab(e.target.dataset.tab));
@@ -403,7 +414,7 @@ async function tick() {
   setTimeout(tick, S.state && S.state.running ? 1500 : 5000);
 }
 (async () => {
-  initViews(); initLibrary();
+  initViews(); initLibrary(); initPlanner();
   try { await refreshState(); await loadScenario(S.name); } catch (e) { fail(e); }
   setTimeout(tick, 1500);
 })();

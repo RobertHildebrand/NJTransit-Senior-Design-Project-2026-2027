@@ -29,6 +29,12 @@ def run_job(home: Path, jid: str) -> int:
         def log(s):
             f.write(str(s).rstrip("\n") + "\n")
             f.flush()
+        try:                      # live progress for every solve in this request, and "stop but keep the best"
+            from app import planner
+            from riverline.milp import MILP
+            planner.install_progress(MILP, home / "state", jid)
+        except Exception:
+            pass
         try:
             snap = engine.execute_job(home, jid, log=log)
             log(f"Saved scenario: {snap['name']}")
@@ -101,6 +107,7 @@ def main() -> int:
     ap.add_argument("--no-browser", action="store_true", help="do not open the dashboard automatically")
     ap.add_argument("--no-window", action="store_true", help="run without the control window")
     ap.add_argument("--run-job", help=argparse.SUPPRESS)
+    ap.add_argument("--plan-job", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
     from app import workspace
@@ -108,6 +115,9 @@ def main() -> int:
 
     if args.run_job:
         return run_job(home, args.run_job)
+    if args.plan_job:
+        from app import planner
+        return planner.run_optimise(home, args.plan_job)
 
     try:
         home.mkdir(parents=True, exist_ok=True)

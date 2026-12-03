@@ -56,7 +56,7 @@ data = {"base": lib["base"], "built": lib["built"], "backend": lib["backend"], "
 web = ROOT / "web"; html = (web / "index.html").read_text(encoding="utf-8")
 html = html.replace('<link rel="stylesheet" href="app.css">', "<style>\n" + (web / "app.css").read_text(encoding="utf-8") + "\n</style>")
 blob = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("</", "<\\/")
-for js in ("views.js", "library_mode.js", "app.js"):
+for js in ("views.js", "library_mode.js", "planner.js", "app.js"):
     code = (web / js).read_text(encoding="utf-8").replace("</script", "<\\/script")
     html = html.replace(f'<script src="{js}"></script>', (f"<script>window.RL_LIBRARY={blob};</script>\n" if js == "views.js" else "") + f"<script>\n{code}\n</script>")
 assert "src=" not in html.split("<main>")[1], "an external script was left in the page"

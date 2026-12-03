@@ -104,7 +104,86 @@ class MILP:
                 backend = "highs"
         if backend == "gurobi":
             return self._solve_gurobi(time_limit, mip_gap, verbose, threads)
+        if getattr(self, "on_progress", None) or getattr(self, "should_stop", None):
+            try:
+                import highspy  # noqa: F401
+                return self._solve_highspy(time_limit, mip_gap)
+            except ImportError:
+                pass
         return self._solve_highs(time_limit, mip_gap, verbose)
+
+    def _solve_highspy(self, time_limit, mip_gap) -> Solution:
+        """HiGHS through its own Python interface (standalone app addition). Unlike SciPy's wrapper it
+        reports progress while it runs and can be stopped early, keeping the best timetable so far.
+            self.on_progress(seconds, best_objective_or_None, bound_or_None)   called about twice a second
+            self.should_stop() -> True                                         asks the solver to stop
+        """
+        import highspy
+        A, lo, hi = self._matrix()
+        A = A.tocsc()
+        n = len(self.c)
+        h = highspy.Highs()
+        h.setOptionValue("output_flag", False)
+        h.setOptionValue("time_limit", float(time_limit))
+        h.setOptionValue("mip_rel_gap", float(mip_gap))
+        lp = highspy.HighsLp()
+        lp.num_col_, lp.num_row_ = n, A.shape[0]
+        lp.col_cost_ = np.array(self.c, dtype=float)
+        lp.col_lower_ = np.array(self.lb, dtype=float)
+        lp.col_upper_ = np.array(self.ub, dtype=float)
+        lp.row_lower_ = np.array(lo, dtype=float)
+        lp.row_upper_ = np.array(hi, dtype=float)
+        lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
+        lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = A.indptr, A.indices, A.data
+        lp.integrality_ = [highspy.HighsVarType.kInteger if k else highspy.HighsVarType.kContinuous for k in self.integer]
+        h.passModel(lp)
+        if self.start:
+            sol = highspy.HighsSolution()
+            vals = np.zeros(n)
+            for var, val in self.start.items():
+                vals[var] = val
+            sol.col_value = list(vals)
+            h.setSolution(sol)
+        t0 = time.time()
+        state = {"last": 0.0, "stopped": False}
+        on_progress, should_stop = getattr(self, "on_progress", None), getattr(self, "should_stop", None)
+        INF = 1e29
+
+        def tick(e):
+            now = time.time() - t0
+            if now - state["last"] < 0.4:
+                return
+            state["last"] = now
+            d = e.data_out
+            if on_progress:
+                best = d.mip_primal_bound + self.constant if abs(d.mip_primal_bound) < INF else None
+                bound = d.mip_dual_bound + self.constant if abs(d.mip_dual_bound) < INF else None
+                on_progress(now, best, bound)
+            if should_stop and should_stop():
+                state["stopped"] = True
+                e.interrupt()
+
+        h.cbMipInterrupt += tick
+        h.run()
+        sec = time.time() - t0
+        info = h.getInfo()
+        ms = h.getModelStatus()
+        if ms == highspy.HighsModelStatus.kOptimal:
+            status = "optimal"
+        elif ms == highspy.HighsModelStatus.kInfeasible:
+            status = "infeasible"
+        elif state["stopped"]:
+            status = "stopped by user (best found)"
+        else:
+            status = "time limit (best found)"
+        has = info.primal_solution_status == 2          # 2 = feasible point
+        if on_progress:
+            on_progress(sec, info.objective_function_value + self.constant if has else None,
+                        info.mip_dual_bound + self.constant if abs(info.mip_dual_bound) < INF else None)
+        if not has:
+            return Solution(status, None, None, sec)
+        return Solution(status, float(info.objective_function_value) + self.constant, np.array(h.getSolution().col_value), sec,
+                        getattr(info, "mip_gap", None))
 
     def _solve_highs(self, time_limit, mip_gap, verbose) -> Solution:
         A, lo, hi = self._matrix()

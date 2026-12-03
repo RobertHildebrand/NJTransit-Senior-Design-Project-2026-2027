@@ -24,6 +24,7 @@
   <button data-tab="map">Map</button>
   <button data-tab="schedule">Schedule</button>
   <button data-tab="compare">Compare</button>
+  <button data-tab="planner">Planner</button>
   <button data-tab="library" hidden>Disruptions</button>
   <button data-tab="replan">Annul &amp; replan</button>
   <button data-tab="new">New schedule</button>
@@ -38,6 +39,7 @@
     <div class="spacer"></div>
     <button id="btnCancel" class="danger">Cancel search</button>
   </div>
+  <div id="jobProgress" class="jobprog" hidden><div id="jobProgChart"></div><div><p id="jobAdvice" class="small" style="margin:0 0 6px"></p><button id="btnStopKeep">Stop and keep the best so far</button></div></div>
   <pre id="jobLog" class="log"></pre>
 </div>
 <div id="toast" class="toast" hidden></div>
@@ -110,6 +112,64 @@
     <div id="schedBody" class="card"></div>
   </section>
 
+  <!-- ============ PLANNER ============ -->
+  <section id="tab-planner" class="tab">
+    <div class="plgrid">
+      <div>
+        <div class="card">
+          <div class="toolbar" style="margin-top:0">
+            <strong id="plTitle"></strong>
+            <div class="spacer"></div>
+            <label>Zoom <select id="plZoom"><option value="1">Whole day</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
+            <button id="plUndo" class="ghost">Undo</button>
+            <button id="plReset" class="ghost">Start over</button>
+          </div>
+          <div id="plChart" class="chartscroll"></div>
+          <div class="legend" style="margin-top:8px">
+            <span><i class="sw" style="border-top-color:#257de0"></i>NB, may move</span><span><i class="sw" style="border-top-color:#f47230"></i>SB, may move</span>
+            <span><i class="sw" style="border-top-color:#b9c0cb"></i>Held at its time</span><span><i class="sw" style="border-top:3px solid #1f3a5f"></i>Frozen by you</span>
+            <span><i class="sw dash" style="border-top-color:#8b93a0"></i>Original time</span><span><i class="sw" style="border-top:3px solid #0a7a2f"></i>Proposal</span>
+            <span><i style="background:#b3261e;border-radius:50%"></i>Single-track conflict</span>
+            <span><i style="background:linear-gradient(90deg,#dbe9fb,#257de0)"></i>Gap strip: darker = more rider waiting; red = breaks the headway rule</span>
+          </div>
+          <p class="muted small">Drag a train left or right to retime it, or click it and use the panel. Arrow keys move the selected train one minute (Shift: five).</p>
+        </div>
+      </div>
+      <div class="plside">
+        <div class="card" id="plScore"></div>
+        <div class="card" id="plTrip"></div>
+        <div class="card" id="plIssues"></div>
+        <div class="card" id="plActions">
+          <h2>Get help</h2>
+          <div class="form" style="gap:8px">
+            <label>Trains without their own bounds may move (± min) <input id="plSlack" type="number" min="1" max="60" value="10"></label>
+            <label>Which trains may move
+              <select id="plScope"><option value="near">Those near a change or a problem (widens if needed)</option><option value="all">Any train, all day (slow)</option></select></label>
+            <label class="check" style="font-weight:400"><input id="plDrop" type="checkbox"> The solver may drop trains</label>
+            <label>Give the solver up to
+              <select id="plLimit"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
+          </div>
+          <div class="toolbar">
+            <button id="plRepair">Quick repair</button>
+            <button id="plOptimise" class="primary">Reoptimise</button>
+          </div>
+          <p class="muted small">Quick repair tries small moves for about three seconds. Reoptimise finds the best timetable within your freezes and bounds. Neither changes your draft until you adopt the proposal.</p>
+          <div id="plProgress" hidden>
+            <div id="plProgChart"></div>
+            <p id="plAdvice" class="small"></p>
+            <button id="plStop" class="danger">Stop and keep the best so far</button>
+          </div>
+          <div id="plProposal" hidden></div>
+          <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
+          <div class="form" style="gap:8px">
+            <label>Freeze every train that leaves before <span style="display:flex;gap:6px"><input id="plFreezeAt" type="text" class="hm" placeholder="HH:MM" maxlength="5" style="flex:1"><button id="plFreezeBtn" class="ghost">Freeze</button><button id="plUnfreezeAll" class="ghost">Unfreeze all</button></span></label>
+            <label>Save the draft as a schedule <span style="display:flex;gap:6px"><input id="plName" type="text" maxlength="60" placeholder="name" style="flex:1"><button id="plSave" class="ghost">Save</button></span></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ LIBRARY (only in the library edition) ============ -->
   <section id="tab-library" class="tab">
     <div class="note" id="libNote"></div>
@@ -144,6 +204,7 @@
           <label>Longest gap allowed (min) <input id="anGap" type="number" min="0" value="0">
             <span class="hint">0 = keep the existing headway policy.</span></label>
           <label>Block each cancelled departure for (min) <input id="anBlackout" type="number" min="1" value="1"></label>
+          <label class="check" style="font-weight:400"><input id="anLibrary" type="checkbox" checked> Use a prepared answer when one exists (instant)</label>
           <label>Search effort
             <select id="anEffort"><option value="quick">Quick (1–2 minutes, rougher)</option><option value="standard">Standard (10 minutes or more, better)</option></select></label>
         </div>
@@ -250,6 +311,7 @@
 <footer class="foot">Planning and review tool. Single cars, full-line trips and fixed running times only; it does not model crews, yard moves or live delays. <span id="ver"></span></footer>
 <script src="views.js"></script>
 <script src="library_mode.js"></script>
+<script src="planner.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
