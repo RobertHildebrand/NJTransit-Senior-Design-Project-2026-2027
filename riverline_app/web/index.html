@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>River LINE Scheduler</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">River LINE <span>Scheduler</span></div>
+  <label class="pick">Viewing
+    <select id="selScenario" aria-label="Scenario to view"></select>
+  </label>
+  <label class="pick">Compare with
+    <select id="selCompare" aria-label="Scenario to compare with"></select>
+  </label>
+  <div class="spacer"></div>
+  <button id="btnQuit" class="ghost" title="Stop the program">Quit</button>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button data-tab="overview" class="on">Overview</button>
+  <button data-tab="schedule">Schedule</button>
+  <button data-tab="replan">Annul &amp; replan</button>
+  <button data-tab="new">New schedule</button>
+  <button data-tab="data">Data &amp; history</button>
+</nav>
+
+<div id="jobBanner" class="banner" hidden>
+  <div class="bannerHead">
+    <span class="spinner" aria-hidden="true"></span>
+    <strong id="jobTitle">Searching…</strong>
+    <span id="jobElapsed" class="muted"></span>
+    <div class="spacer"></div>
+    <button id="btnCancel" class="danger">Cancel search</button>
+  </div>
+  <pre id="jobLog" class="log"></pre>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<main>
+  <!-- ============ OVERVIEW ============ -->
+  <section id="tab-overview" class="tab on">
+    <div id="scenarioNote" class="note"></div>
+    <div id="kpis" class="kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Mean headway by period <span class="unit">minutes between trains</span></h2>
+        <div id="headwayChart"></div>
+      </div>
+      <div class="card">
+        <h2>Inputs behind this schedule</h2>
+        <div id="inputsBox"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>All scenarios <span class="unit">click a row to view it</span></h2>
+      <div class="scroll"><table id="tblScenarios" class="data"></table></div>
+      <p class="muted small">Mean wait is a model estimate from the demand profile, not measured passenger waiting time.</p>
+    </div>
+  </section>
+
+  <!-- ============ SCHEDULE ============ -->
+  <section id="tab-schedule" class="tab">
+    <div class="subtabs" id="schedTabs">
+      <button data-view="string" class="on">Time–distance chart</button>
+      <button data-view="vehicles">Vehicle plan</button>
+      <button data-view="timetable">Timetable</button>
+      <button data-view="board">Stop board</button>
+      <button data-view="gaps">Departures &amp; gaps</button>
+      <button data-view="changes">Changes</button>
+      <button data-view="validation">Validation</button>
+    </div>
+    <div id="schedBody" class="card"></div>
+  </section>
+
+  <!-- ============ REPLAN ============ -->
+  <section id="tab-replan" class="tab">
+    <div class="grid-form">
+      <div class="card">
+        <h2>1. What changed</h2>
+        <p class="muted small">Replanning starts from <strong id="replanBase"></strong>. Trips before the effective time stay exactly as they are.</p>
+        <div class="form">
+          <label>New scenario name <input id="anName" type="text" maxlength="60"></label>
+          <label>Reason <input id="anReason" type="text" placeholder="e.g. LRV 3 out of service"></label>
+          <label>Effective time <input id="anTime" type="text" class="hm" placeholder="HH:MM" maxlength="5" inputmode="numeric" value="05:30">
+            <span class="hint">24-hour time in the service day (e.g. 14:30), not the clock on this computer.</span></label>
+          <label>Vehicles still available <input id="anFleet" type="number" min="0" value="0">
+            <span class="hint">0 = fleet unchanged. Cancelling a trip does not remove a vehicle by itself. A vehicle already on the line is withdrawn when it next reaches a terminal.</span></label>
+          <label>Vehicles restored at <input id="anRestore" type="text" class="hm" placeholder="HH:MM" maxlength="5" inputmode="numeric">
+            <span class="hint">Optional. Leave blank for the rest of the day.</span></label>
+          <label>Longest gap allowed (min) <input id="anGap" type="number" min="0" value="0">
+            <span class="hint">0 = keep the existing headway policy.</span></label>
+          <label>Block each cancelled departure for (min) <input id="anBlackout" type="number" min="1" value="1"></label>
+          <label>Search effort
+            <select id="anEffort"><option value="quick">Quick (1–2 minutes, rougher)</option><option value="standard">Standard (10 minutes or more, better)</option></select></label>
+        </div>
+        <button id="btnAnnul" class="primary">Annul selected trips and replan</button>
+        <span id="anCount" class="muted"></span>
+      </div>
+      <div class="card">
+        <h2>2. Trips to annul</h2>
+        <div class="toolbar">
+          <label>Direction <select id="anDir"><option value="">Both</option><option>NB</option><option>SB</option></select></label>
+          <button id="anClear" class="ghost">Clear selection</button>
+        </div>
+        <div class="scroll tall"><table id="tblAnnul" class="data"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ NEW ============ -->
+  <section id="tab-new" class="tab">
+    <div class="grid-form">
+      <div class="card">
+        <h2>Service and fleet</h2>
+        <div class="form">
+          <label>New scenario name <input id="nwName" type="text" maxlength="60"></label>
+          <label>Vehicles available <input id="nw_fleet" type="number" min="1"></label>
+          <label>Shortest gap between trains (min) <input id="nw_min_gap" type="number" min="1"></label>
+          <label>Longest gap allowed (min) <input id="nw_max_gap" type="number" min="1"></label>
+          <label>Extra clearance at meets (min) <input id="nw_buffer" type="number" min="0" max="15" step="0.5"></label>
+          <label>Turnaround at WEC (min) <input id="nw_turn_wec" type="number" min="0"></label>
+          <label>Turnaround at Trenton (min) <input id="nw_turn_trenton" type="number" min="0"></label>
+          <label>Trip cap per direction <input id="nw_trip_cap" type="number" min="0">
+            <span class="hint">0 = no cap.</span></label>
+          <label>Service window opens <input id="nw_start" type="text" class="hm" placeholder="HH:MM" maxlength="5" inputmode="numeric"></label>
+          <label>Service window closes <input id="nw_end" type="text" class="hm" placeholder="HH:MM" maxlength="5" inputmode="numeric">
+            <span class="hint">The last train must finish by this time.</span></label>
+          <label>First departure by <input id="nw_first_by" type="text" class="hm" placeholder="HH:MM" maxlength="5" inputmode="numeric"></label>
+          <label>Last departure after <input id="nw_last_after" type="text" class="hm" placeholder="HH:MM" maxlength="5" inputmode="numeric"></label>
+          <label>Search effort
+            <select id="nw_effort"><option value="quick">Quick (1–2 minutes, rougher)</option><option value="standard">Standard (10 minutes or more, better)</option></select></label>
+        </div>
+        <button id="btnGenerate" class="primary">Generate schedule</button>
+      </div>
+      <div>
+        <div class="card">
+          <h2>Demand <span class="unit">riders per hour wanting to board, from each start time</span></h2>
+          <p class="muted small">The supplied rates are a placeholder shape, not NJ TRANSIT ridership. Replace them before treating waiting time as an operational estimate.</p>
+          <table id="tblDemand" class="data edit"></table>
+          <div class="toolbar">
+            <button id="dmAdd" class="ghost">Add row</button>
+            <label class="filebtn ghost">Load from CSV<input id="dmFile" type="file" accept=".csv,text/csv"></label>
+            <button id="dmReset" class="ghost">Reset</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Optional rules</h2>
+          <table id="tblRules" class="data edit"></table>
+          <div class="toolbar"><button id="rlAdd" class="ghost">Add rule</button></div>
+          <p class="muted small">Required departure: a train must leave at Start. Departure blackout: no departures from Start to End. Minimum trips: at least Value departures from Start to End (both directions). Fleet availability: Value vehicles available from Start.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DATA ============ -->
+  <section id="tab-data" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Export <span id="expName" class="unit"></span></h2>
+        <div class="toolbar">
+          <a id="expXlsx" class="btn primary" href="#">Download Excel workbook</a>
+          <a id="expZip" class="btn" href="#">Download CSV files (zip)</a>
+        </div>
+        <p class="muted small">The workbook has the summary, station timetable, vehicle plan, departures, changes and validation on separate sheets. CSV files are also written to the exports folder whenever a search succeeds.</p>
+        <div class="toolbar">
+          <button id="openExports" class="ghost">Open exports folder</button>
+          <button id="openHome" class="ghost">Open data folder</button>
+        </div>
+        <p class="muted small">Data folder: <code id="homePath"></code><br>To back up or hand over your schedules, quit the program and copy this folder.</p>
+      </div>
+      <div class="card">
+        <h2>Load a schedule</h2>
+        <div class="form">
+          <label>Scenario name <input id="imName" type="text" maxlength="60" placeholder="letters, digits, _ or -"></label>
+          <label>Departures file <input id="imDep" type="file" accept=".json,.csv">
+            <span class="hint">departures.json or timetable.csv from an export, or a CSV with columns: direction, depart.</span></label>
+          <label>Configuration file (optional) <input id="imCfg" type="file" accept=".yaml,.yml">
+            <span class="hint">config.yaml saved with that schedule. Without it, the base configuration is used.</span></label>
+        </div>
+        <button id="btnImport" class="primary">Load schedule</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Manage scenarios</h2>
+      <div class="scroll"><table id="tblManage" class="data"></table></div>
+    </div>
+    <div class="card">
+      <h2>Request history</h2>
+      <div class="scroll"><table id="tblJobs" class="data"></table></div>
+      <pre id="histLog" class="log" hidden></pre>
+    </div>
+  </section>
+</main>
+<div id="tip" class="tip" hidden></div>
+<footer class="foot">Planning and review tool. Single cars, full-line trips and fixed running times only; it does not model crews, yard moves or live delays. <span id="ver"></span></footer>
+<script src="app.js"></script>
+</body>
+</html>

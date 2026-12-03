@@ -1,0 +1,295 @@
+{
+ "stations": [
+  {
+   "name": "WEC",
+   "milepost": -0.47
+  },
+  {
+   "name": "Aquarium",
+   "milepost": -0.13
+  },
+  {
+   "name": "Rutgers",
+   "milepost": 0.18
+  },
+  {
+   "name": "WRTC",
+   "milepost": 0.66
+  },
+  {
+   "name": "36th St.",
+   "milepost": 3.36
+  },
+  {
+   "name": "Pennsauken TC",
+   "milepost": 5.1
+  },
+  {
+   "name": "Rt. 73",
+   "milepost": 6.51
+  },
+  {
+   "name": "Palmyra",
+   "milepost": 7.72
+  },
+  {
+   "name": "Riverton",
+   "milepost": 8.26
+  },
+  {
+   "name": "Cinnaminson",
+   "milepost": 9.13
+  },
+  {
+   "name": "Riverside",
+   "milepost": 11.81
+  },
+  {
+   "name": "Delanco",
+   "milepost": 12.58
+  },
+  {
+   "name": "Beverly",
+   "milepost": 14.88
+  },
+  {
+   "name": "Burlington South",
+   "milepost": 17.3
+  },
+  {
+   "name": "Burlington Town Ctr",
+   "milepost": 17.84
+  },
+  {
+   "name": "Florence",
+   "milepost": 21.15
+  },
+  {
+   "name": "Roebling",
+   "milepost": 23.33
+  },
+  {
+   "name": "Bordentown",
+   "milepost": 27.18
+  },
+  {
+   "name": "Cass St.",
+   "milepost": 32.24
+  },
+  {
+   "name": "Hamilton Ave.",
+   "milepost": 32.71
+  },
+  {
+   "name": "Trenton",
+   "milepost": 33.19
+  }
+ ],
+ "run_profile_NB": [
+  {
+   "station": "WEC",
+   "minute": 0
+  },
+  {
+   "station": "Aquarium",
+   "minute": 2
+  },
+  {
+   "station": "Rutgers",
+   "minute": 4
+  },
+  {
+   "station": "WRTC",
+   "minute": 9
+  },
+  {
+   "station": "36th St.",
+   "minute": 14
+  },
+  {
+   "station": "Rt. 73",
+   "minute": 18
+  },
+  {
+   "station": "Palmyra",
+   "minute": 21
+  },
+  {
+   "station": "Riverton",
+   "minute": 23
+  },
+  {
+   "station": "Cinnaminson",
+   "minute": 25
+  },
+  {
+   "station": "Riverside",
+   "minute": 30
+  },
+  {
+   "station": "Delanco",
+   "minute": 32
+  },
+  {
+   "station": "Beverly",
+   "minute": 36
+  },
+  {
+   "station": "Burlington South",
+   "minute": 40
+  },
+  {
+   "station": "Burlington Town Ctr",
+   "minute": 42
+  },
+  {
+   "station": "Florence",
+   "minute": 48
+  },
+  {
+   "station": "Roebling",
+   "minute": 51
+  },
+  {
+   "station": "Bordentown",
+   "minute": 56
+  },
+  {
+   "station": "Cass St.",
+   "minute": 62
+  },
+  {
+   "station": "Hamilton Ave.",
+   "minute": 64
+  },
+  {
+   "station": "Trenton",
+   "minute": 67
+  }
+ ],
+ "run_profile_SB": [
+  {
+   "station": "Trenton",
+   "minute": 0
+  },
+  {
+   "station": "Hamilton Ave.",
+   "minute": 2
+  },
+  {
+   "station": "Cass St.",
+   "minute": 4
+  },
+  {
+   "station": "Bordentown",
+   "minute": 11
+  },
+  {
+   "station": "Roebling",
+   "minute": 16
+  },
+  {
+   "station": "Florence",
+   "minute": 19
+  },
+  {
+   "station": "Burlington Town Ctr",
+   "minute": 24
+  },
+  {
+   "station": "Burlington South",
+   "minute": 26
+  },
+  {
+   "station": "Beverly",
+   "minute": 30
+  },
+  {
+   "station": "Delanco",
+   "minute": 34
+  },
+  {
+   "station": "Riverside",
+   "minute": 36
+  },
+  {
+   "station": "Cinnaminson",
+   "minute": 41
+  },
+  {
+   "station": "Riverton",
+   "minute": 43
+  },
+  {
+   "station": "Palmyra",
+   "minute": 45
+  },
+  {
+   "station": "Rt. 73",
+   "minute": 48
+  },
+  {
+   "station": "36th St.",
+   "minute": 53
+  },
+  {
+   "station": "WRTC",
+   "minute": 58
+  },
+  {
+   "station": "Rutgers",
+   "minute": 61
+  },
+  {
+   "station": "Aquarium",
+   "minute": 63
+  },
+  {
+   "station": "WEC",
+   "minute": 65
+  }
+ ],
+ "passing_sections": [
+  {
+   "name": "Double track, Camden",
+   "from_mp": -0.47,
+   "to_mp": 3.48
+  },
+  {
+   "name": "Pennsauken siding",
+   "from_mp": 5.24,
+   "to_mp": 7.04
+  },
+  {
+   "name": "East Riverton siding",
+   "from_mp": 8.74,
+   "to_mp": 10.4
+  },
+  {
+   "name": "Rancocas siding",
+   "from_mp": 11.61,
+   "to_mp": 14.01
+  },
+  {
+   "name": "South Burlington siding",
+   "from_mp": 14.96,
+   "to_mp": 17.53
+  },
+  {
+   "name": "Florence siding",
+   "from_mp": 19.35,
+   "to_mp": 21.3
+  },
+  {
+   "name": "Roebling siding",
+   "from_mp": 24.05,
+   "to_mp": 26.98
+  },
+  {
+   "name": "Double track, Trenton",
+   "from_mp": 28.88,
+   "to_mp": 33.2
+  }
+ ],
+ "notes": "Mileposts and passing sections from the 2018 Camden-Trenton RiverLINE track maintenance charts. Pennsauken TC milepost estimated. Run profiles from 2013 trains 216 (NB) and 217 (SB)."
+}

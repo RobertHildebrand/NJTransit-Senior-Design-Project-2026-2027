@@ -1,0 +1,55 @@
+# River LINE weekday timetable model - base scenario
+# Times are 24-hour "HH:MM" and MUST be in quotes (YAML reads 05:30 unquoted as a number).
+# Edit values, switch constraints on/off, re-run:  python run.py
+
+time_step: 1                 # minutes between candidate departure times
+
+service:
+  window_start: "05:30"      # passenger-only track access (freight runs outside it)
+  window_end:   "22:10"      # last train must clear the line by this time
+  first_departure_by: "06:00"
+  last_departure_after: "20:55"
+
+headways:                    # policy on the gap between consecutive departures
+  min: 10                    # signal / platform spacing, same direction
+  max:                       # longest gap allowed, by time of day
+    - {from: "05:30", minutes: 30}
+
+constraints:                 # set any entry to false to switch it off
+  fleet:
+    vehicles: 8              # LRVs available (each runs as a 1-car train)
+    turn_min: {WEC: 6, Trenton: 5}   # minimum layover before the return trip
+    # availability:          # optional: cars lost during the day
+    #   - {from: "15:00", vehicles: 7}
+  single_track:
+    buffer_min: 0            # extra clearance at meets; 0 reproduces the 2013 timetable
+  # max_trips: {per_direction: 40}
+  # required_departures: {N: ["07:13"], S: []}
+  # no_departures: {windows: [{dir: both, from: "10:00", to: "11:00"}]}
+  # min_trips_in_period: {periods: [{from: "06:00", to: "09:00", trips: 10}]}
+
+objective:
+  rider_wait: {weight: 1.0}
+  trip_cost: {rider_minutes_per_trip: 0}
+  # regularity: {weight: 5, target_min: 15}
+
+# Riders per hour wanting to board, by direction. PLACEHOLDER SHAPE ONLY
+# (peaks 6-9 and 15-18:30) - replace with NJ TRANSIT ridership by trip.
+demand:
+  N: [["05:30", 120], ["06:00", 420], ["09:00", 220], ["15:00", 380], ["18:30", 180], ["20:30", 80]]
+  S: [["05:30", 100], ["06:00", 380], ["09:00", 220], ["15:00", 420], ["18:30", 200], ["20:30", 90]]
+
+solver:
+  backend: gurobi            # "gurobi" (needs gurobipy + licence) or "highs" (free, in SciPy)
+                             # if gurobipy is missing the model falls back to highs automatically
+  # threads: 4               # optional: Gurobi CPU threads
+  strategy: coarse_to_fine   # or "direct" (one 1-minute solve; try it with gurobi)
+  coarse_step: 5             # minutes, first pass
+  coarse_time_limit_sec: 20  # per southbound shift (5 shifts)
+  refine_window: 3           # polish: each departure may move +/- this many minutes
+  refine_time_limit_sec: 60
+  window_hours: 3            # rolling windows: re-optimise this much of the day at a time
+  window_slide_hours: 2
+  window_passes: 3
+  window_time_limit_sec: 30
+  mip_gap: 0.005

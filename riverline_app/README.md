@@ -1,0 +1,126 @@
+# River LINE Scheduler
+
+A standalone planning tool for the NJ TRANSIT River LINE, built on the senior design team's
+timetable model. It runs on Windows and Mac, needs no Excel and no Python on the client's
+computer, and works offline.
+
+With it you can:
+
+- **View and compare** schedules: headline measures, a time–distance chart, a vehicle plan,
+  station timetable, stop board, gaps and validation results.
+- **Annul trips and replan** the rest of the day from a chosen time, optionally with fewer vehicles.
+- **Generate a new schedule** from fleet size, headway policy, service hours, demand and optional rules.
+- **Load** a schedule from a file and **export** any schedule to Excel or CSV.
+
+## For the person using it
+
+1. Unzip the download.
+   - **Windows:** open the `RiverLINE` folder and double-click `RiverLINE.exe`.
+   - **Mac:** double-click `RiverLINE.app`.
+2. The dashboard opens in your web browser and a small "River LINE Scheduler" window appears.
+   Keep that window open while you work. Closing it (or pressing Quit) stops the program.
+3. Your schedules are saved automatically in a folder called `RiverLINE_Data` in your home folder.
+   To back up or hand over your work, quit the program and copy that folder.
+
+The first time you open it, the computer will warn that the program is from an unidentified
+developer, because it is not signed with a paid developer certificate:
+
+- **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
+- **Mac:** right-click the app → **Open** → **Open**. On recent macOS: System Settings →
+  Privacy & Security → scroll to the message about RiverLINE → **Open Anyway**.
+
+The dashboard only talks to a program on your own computer (address `127.0.0.1`). Nothing is
+sent over the internet.
+
+### The five tabs
+
+| Tab | What it is for |
+|---|---|
+| Overview | Pick a schedule to view and one to compare with. Six headline measures, headway by period, the inputs behind the schedule, and a table of every saved schedule. |
+| Schedule | Time–distance chart (where trains meet), vehicle plan, station timetable, stop board, departures and gaps, changes from the parent schedule, validation. |
+| Annul & replan | Tick the trips to cancel, give a reason and an effective time, optionally reduce the fleet, and replan. The original schedule is kept. |
+| New schedule | Enter fleet, headways, hours, demand and rules, then generate. |
+| Data & history | Export to Excel or CSV, load a schedule from a file, delete schedules, see every request and its log. |
+
+Times are 24-hour times in the service day (for example `14:30`), not the clock on the computer.
+
+Searches take from one minute (Quick) to ten minutes or more (Standard). You can keep using the
+dashboard while one runs, and cancel it. A failed or cancelled search changes nothing.
+
+## What changed from the Excel version
+
+The timetable model in `riverline/` is the team's code, unchanged. The Excel workbook and the
+Windows-only code that drove Excel are gone; a browser dashboard replaces them. Three changes
+were made to the application layer (`app/`), all marked with comments in the code:
+
+1. **Replanning now repairs the timetable instead of rebuilding it** (`app/replan.py`).
+   The original search rebuilt the whole day from a 5-minute grid. In testing at Quick effort,
+   annulling one trip of the 8-vehicle schedule with an 08:00 effective time found no schedule,
+   and with a 05:30 effective time it fell back to a plain 30-minute pattern (62 trips, down
+   from 98). The repair search kept 96 trips in the 08:00 case. It keeps
+   departures before the effective time, lets later ones move a few minutes, and opens every
+   minute around the annulled trips and the reduced-fleet period. The original search is still
+   the fallback, and Standard effort still runs the original rolling-window improvement.
+2. **A fleet reduction starts when it can.** The model can withdraw a vehicle only while it is
+   standing at a terminal, and the headway policy must still hold. If the reduction is not
+   possible at the effective time, the app tries 10 minutes later, up to two hours, and records
+   the time it used (see the request log and "Inputs behind this schedule").
+3. **Validation now checks blackouts.** `validate_departures` fixed every departure to "runs",
+   which overwrote a blackout that had fixed the same minute to "does not run", so a schedule
+   that broke a blackout passed. It now reports those departures.
+
+New schedules also start from the best saved schedule that fits the new inputs (adapted around
+any new rules), in addition to the original starting points. Without that, a Quick search usually
+ended on the 30-minute fallback pattern.
+
+## Limits to know about
+
+- **Demand is a placeholder.** The supplied rider rates are an invented peak shape, not NJ TRANSIT
+  ridership. Mean wait is a model estimate until real rates are entered.
+- **Results are heuristic.** "Optimal" in the Method column refers to the last sub-problem solved,
+  not the whole day.
+- **Vehicle labels are an assignment, not physical cars.** LRV numbers come from a first-in,
+  first-out rule at each terminal. During a fleet reduction the plan never uses more vehicles at
+  once than are available, but it does not single out which car is out of service.
+- **A vehicle that fails mid-trip is not modelled.** Annul the trips it would have run and reduce
+  the fleet; the reduction takes effect when a vehicle is next at a terminal.
+- Single cars, full-line trips and fixed running times only. No crews, yard moves, short turns or
+  live delays. Pennsauken TC has no time in the supplied running-time profile, so its column is blank.
+- The free HiGHS solver is used. Tight fleets with extra rules may need Standard effort, and some
+  combinations will not solve in the time allowed.
+
+## For whoever maintains it
+
+```
+main.py                 start here: server, browser, control window, optimizer child process
+app/engine.py           the team's application core (three marked changes)
+app/replan.py           repair search for annulments; starting point for new schedules
+app/exporter.py         dashboard views, Excel/CSV export, schedule and demand import
+app/server.py           local web server and request runner
+app/workspace.py        data folder and first-run setup
+riverline/              the team's timetable model (unchanged)
+resources/              base config, line data, the eight supplied schedules
+web/                    the dashboard (plain HTML, CSS and JavaScript, no libraries)
+tests/                  test_engine.py (the team's tests, minus the Excel ones), test_app.py
+packaging/              build recipe, build scripts, packaged-program smoke test
+```
+
+**Run from source** (Python 3.10 or later): double-click `run_mac.command` or `run_windows.bat`,
+or run `pip install -r requirements.txt` and then `python main.py`.
+
+**Run the tests:** `python tests/test_engine.py` and `python tests/test_app.py` (about a minute).
+
+**Build the programs.** A Windows program must be built on Windows and a Mac program on a Mac.
+
+- On Windows: double-click `packaging\build_windows.bat` → `dist\RiverLINE-Windows.zip`.
+- On a Mac: run `packaging/build_mac.sh` → `dist/RiverLINE.app` and a zip of it.
+- On GitHub, without owning either computer: push a change under `riverline_app/` on the
+  `riverline-app` branch, or open the **Actions** tab and run **Build River LINE Scheduler**.
+  It tests, builds and smoke-tests Windows, Apple Silicon Mac and Intel Mac versions and
+  attaches the three zips to the run (workflow: `.github/workflows/build-riverline-app.yml`).
+
+**Change the base inputs or the line.** `RiverLINE_Data/config.yaml` holds the default inputs
+for new schedules, and `RiverLINE_Data/data/line.json` holds stations, passing track and running
+times. Saved schedules keep the configuration they were made with.
+
+**Use a different data folder:** start with `--home <folder>` or set `RIVERLINE_HOME`.
